@@ -2,7 +2,7 @@
 /**
  * The watcher's exit test, on the workspace `watchExitWorkspace` makes: in each fixture, a
  * branch's images checked out and left alone, an image pasted where the page names it, and an
- * image from outside kept beside its WebP until the page, saved in the editor, names the WebP;
+ * image from outside kept beside its WebP until the page, saved in the editor, uses the WebP;
  * then 51 images at once in plain-html, asked about once. A copy of each folder is kept for
  * its build and the link check, which `scripts/exit-builds.mjs --watch` runs once VS Code has
  * closed.
@@ -144,7 +144,7 @@ describe("the watcher's exit test: new images in Upfly's fixtures", function () 
         assert.ok(!pageText().includes(`${spec.served}pasted.png`), 'no line names the PNG');
       });
 
-      it('converts an image from outside, its original kept until the page names the WebP', async () => {
+      it('converts an image from outside, its original kept until the page uses the WebP', async () => {
         const image = `${spec.folder}/outside.png`;
         copyFileSync(
           path.join(root(), 'stock', `outside-${folder.name}.png`),
@@ -168,7 +168,7 @@ describe("the watcher's exit test: new images in Upfly's fixtures", function () 
         );
         assert.equal(await vscode.workspace.applyEdit(edit), true);
         assert.equal(await document.save(), true);
-        await until(() => !onDisk(image), 'the original removed once the page names the WebP');
+        await until(() => !onDisk(image), 'the original removed once the page uses the WebP');
         await api.originals.idle();
         assert.equal(onDisk(`${spec.folder}/outside.webp`), true);
       });

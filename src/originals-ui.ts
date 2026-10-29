@@ -1,10 +1,10 @@
 /**
  * The originals kept beside their converted image because they came from outside the editor,
- * and their removal: after a save whose text names a converted image, when a folder opens
- * (only those whose converted image a line uses), and when the person clicks the status bar's
- * count or runs the command (all of them). The CLI decides each removal, runs below normal
- * priority in the one queue every run shares, and makes no undo record. With a CLI that cannot
- * remove originals, the status bar only counts them.
+ * and their removal: after a save whose text names a converted image and when a folder opens,
+ * only those whose converted image a reference in the project uses, and when the person clicks
+ * the status bar's count or runs the command, all of them. The CLI decides each removal, runs
+ * below normal priority in the one queue every run shares, and makes no undo record. With a
+ * CLI that cannot remove originals, the status bar only counts them.
  */
 
 import { statSync } from 'node:fs';
@@ -20,7 +20,7 @@ import {
   convertedNamedIn,
   notWaiting,
   originalNamedIn,
-  removableOnOpen,
+  removableByItself,
   removalArgs,
   removalOutcome,
   waitingLabel,
@@ -124,8 +124,9 @@ export function registerOriginals(
 
   /**
    * Removes the originals named, after taking off the list those no longer worth waiting
-   * for. Opening a folder first plans, then removes only what a line's use of the converted
-   * image confirms.
+   * for. A save or a folder's opening first plans, then removes only those whose converted
+   * image a reference uses: the removal keeps no undo, and a comment or a sentence naming the
+   * converted image is no use of it.
    */
   async function removeIn(
     folder: vscode.WorkspaceFolder,
@@ -140,10 +141,10 @@ export function registerOriginals(
       const live = await dropStale(folder, asked, look);
       if (live.length === 0) return null;
       let chosen = live;
-      if (trigger === 'open') {
+      if (trigger !== 'click') {
         const planned = await runGroups(folder, live, false, trigger);
         if (planned === null) return null;
-        const removable = new Set(planned.flatMap(({ result }) => removableOnOpen(result)));
+        const removable = new Set(planned.flatMap(({ result }) => removableByItself(result)));
         await record(
           folder,
           sum(planned.map(({ group, result }) => removalOutcome(group, result, look))),
@@ -340,7 +341,10 @@ export function registerOriginals(
     return total;
   }
 
-  /** Collects the originals a save named; once saves settle, one run per folder removes them. */
+  /**
+   * Collects the originals whose converted image a save named; once saves settle, one run per
+   * folder removes those a reference uses.
+   */
   function heard(document: vscode.TextDocument): void {
     if (!started || document.uri.scheme !== 'file') return;
     const folder = vscode.workspace.getWorkspaceFolder(document.uri);
@@ -370,8 +374,8 @@ export function registerOriginals(
   }
 
   /**
-   * Removes, in each folder opened, the originals whose converted image a line uses. Those gone
-   * or changed since leave the list even when the CLI cannot remove originals.
+   * Removes, in each folder opened, the originals whose converted image a reference uses.
+   * Those gone or changed since leave the list even when the CLI cannot remove originals.
    */
   function opened(folders: readonly vscode.WorkspaceFolder[]): void {
     if (!started) return;

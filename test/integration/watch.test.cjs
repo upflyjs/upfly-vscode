@@ -251,6 +251,27 @@ describe('the originals kept beside their converted image', function () {
     assert.equal(await document.save(), true);
     return document;
   };
+  /**
+   * Writes a new file of the vite folder in the editor, and saves it.
+   *
+   * @param {string} file relative to the folder, with `/`
+   * @param {string} text
+   */
+  const saveFile = async (file, text) => {
+    const uri = vscode.Uri.joinPath(folder('vite').uri, ...file.split('/'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.createFile(uri, { ignoreIfExists: true });
+    edit.insert(uri, new vscode.Position(0, 0), text);
+    assert.equal(await vscode.workspace.applyEdit(edit), true);
+    const document = await vscode.workspace.openTextDocument(uri);
+    assert.equal(await document.save(), true);
+  };
+  /** Each removal run that named an image, as its trigger and whether it wrote. @param {string} image */
+  const runsFor = (image) =>
+    api.originals
+      .runs()
+      .filter((/** @type {any} */ run) => run.originals.includes(image))
+      .map((/** @type {any} */ run) => [run.trigger, run.apply]);
 
   before(async () => {
     const extension = vscode.extensions.getExtension('ramin.upfly-vscode');
@@ -274,7 +295,7 @@ describe('the originals kept beside their converted image', function () {
   });
 
   describe('their removal', () => {
-    it('removes the original once a page saved in the editor names its WebP', async () => {
+    it('removes the original once a page saved in the editor uses its WebP, planned first', async () => {
       const vite = folder('vite');
       const image = 'public/photos/outside.png';
       assert.ok(waitingFor(image), 'the original from outside waits');
@@ -283,12 +304,62 @@ describe('the originals kept beside their converted image', function () {
       await api.originals.idle();
       assert.equal(onDisk(vite, 'public/photos/outside.webp'), true);
       assert.equal(waitingFor(image), undefined);
+      assert.deepEqual(runsFor(image), [
+        ['save', false],
+        ['save', true],
+      ]);
       assert.deepEqual(api.originals.runs().at(-1), {
         folder: 'vite',
         trigger: 'save',
         apply: true,
         originals: [image],
       });
+    });
+
+    it('removes nothing after saves whose comment, sentence or string only names the WebP', async () => {
+      const vite = folder('vite');
+      const images = [
+        await arrive('said-in-comment.png'),
+        await arrive('said-in-notes.png'),
+        await arrive('said-in-string.png'),
+      ];
+      await saveLines('    <!-- The new photo is /photos/said-in-comment.webp -->\n');
+      await saveFile('NOTES.md', 'The team photo is now said-in-notes.webp.\n');
+      await saveFile('src/caption.js', "export const caption = 'said-in-string.webp';\n");
+      await until(
+        () => images.every((image) => runsFor(image).length > 0),
+        'the removals the saves asked for',
+      );
+      await api.originals.idle();
+      for (const image of images) {
+        assert.equal(onDisk(vite, image), true, image);
+        assert.ok(waitingFor(image), `${image} still waits`);
+        assert.deepEqual(runsFor(image), [['save', false]], image);
+      }
+    });
+
+    it('removes the originals whose WebP a saved CSS url() or import uses', async () => {
+      const vite = folder('vite');
+      const css = await arrive('used-by-css.png');
+      const imported = await arrive('used-by-import.png');
+      await saveFile(
+        'src/photo.css',
+        '.photo {\n  background: url(/photos/used-by-css.webp);\n}\n',
+      );
+      await saveFile(
+        'src/Photo.jsx',
+        'import photo from \'/photos/used-by-import.webp\';\n\nexport function Photo() {\n  return <img src={photo} alt="" />;\n}\n',
+      );
+      await until(() => !onDisk(vite, css) && !onDisk(vite, imported), 'both originals removed');
+      await api.originals.idle();
+      for (const image of [css, imported]) {
+        assert.equal(onDisk(vite, image.replace(/\.png$/, '.webp')), true, image);
+        assert.equal(waitingFor(image), undefined, image);
+        assert.deepEqual(runsFor(image), [
+          ['save', false],
+          ['save', true],
+        ]);
+      }
     });
 
     it('keeps the original a page still names, with the hint in the Problems panel and its quick fix', async () => {

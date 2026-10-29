@@ -28,7 +28,8 @@ export function removalArgs(originals: readonly string[], apply: boolean): strin
 
 /**
  * The waiting originals whose converted image a text names by its file name, such as
- * `hero.webp`: a cheap sign that a line may now use it, after which the CLI decides.
+ * `hero.webp`: a cheap reason to ask the CLI, whose plan then tells whether a reference uses
+ * it. The name alone decides nothing, since a comment or a sentence can hold it.
  *
  * @param text a saved document's text
  * @param waiting the originals waiting in its folder
@@ -159,13 +160,15 @@ function fateOf(
 }
 
 /**
- * The originals a dry run found removable whose converted image a line in the project uses:
- * the ones opening a folder removes, since the CLI lets an original go once nothing names it,
- * even when nothing names its converted image yet.
+ * The originals a dry run found removable whose converted image a reference in the project
+ * uses, such as an `<img src>`, a CSS `url()` or an import: the ones Upfly removes by itself,
+ * after a save or as a folder opens. The CLI lets an original go once nothing names it, even
+ * when nothing uses its converted image yet, and a comment naming the converted image is no
+ * reference.
  *
  * @param result the dry run's result
  */
-export function removableOnOpen(result: OptimizeResult): string[] {
+export function removableByItself(result: OptimizeResult): string[] {
   const used = new Set(result.report.keptOriginals.assets.map((kept) => kept.asset));
   return result.plan.removals.map((removal) => removal.asset).filter((a) => used.has(a));
 }
@@ -241,7 +244,7 @@ export function waitingTooltip(
       ? 'An image from outside the editor was converted, and its original is kept beside the converted image.'
       : `${waiting.length} images from outside the editor were converted, and their originals are kept beside the converted images.`;
   const next = canRemove
-    ? 'Upfly removes each one once a line names its converted image and none names the original, checked when a file is saved and when the folder opens. Click to remove them now.'
+    ? 'Upfly removes each one once a line uses its converted image, as an img tag, a CSS url() or an import does, and none names the original, checked when a file is saved and when the folder opens. A comment naming the converted image is not enough. Click to remove them now.'
     : 'The Upfly command line this copy of the extension carries cannot remove them: delete each one yourself once no line names it.';
   const stopped = [...held].map(
     ([folder, why]) =>

@@ -118,7 +118,7 @@ describe('whatsNew', () => {
       `${paste} The status bar counts these originals, which the Upfly command line this copy of the extension carries cannot remove.`,
     );
     expect(whatsNew({ ...none, convertsNewImages: true, removesOriginals: true })).toContain(
-      `${paste} Upfly removes that original once a line names the WebP and none names the original, and the count of originals kept, in the status bar, removes them all on a click.`,
+      `${paste} Upfly removes that original once a line uses the WebP, as an img tag, a CSS url() or an import does, and none names the original; the count of originals kept, in the status bar, removes them all on a click.`,
     );
   });
 

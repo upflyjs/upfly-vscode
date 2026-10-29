@@ -5,7 +5,7 @@ import {
   convertedNamedIn,
   notWaiting,
   originalNamedIn,
-  removableOnOpen,
+  removableByItself,
   removalArgs,
   removalOutcome,
   waitingLabel,
@@ -244,14 +244,14 @@ describe('removalOutcome', () => {
   });
 });
 
-describe('removableOnOpen', () => {
+describe('removableByItself', () => {
   it('takes only the removable originals whose converted image a line uses', () => {
     const dry = result({ removals: ['public/a.png', 'public/b.png'], kept: ['public/b.png'] });
-    expect(removableOnOpen(dry)).toEqual(['public/b.png']);
+    expect(removableByItself(dry)).toEqual(['public/b.png']);
   });
 
   it('takes none the dry run would not remove, though a line uses its converted image', () => {
-    expect(removableOnOpen(result({ kept: ['public/b.png'] }))).toEqual([]);
+    expect(removableByItself(result({ kept: ['public/b.png'] }))).toEqual([]);
   });
 });
 
@@ -303,7 +303,7 @@ describe('the status bar', () => {
     expect(text).toBe(
       [
         '2 images from outside the editor were converted, and their originals are kept beside the converted images.',
-        'Upfly removes each one once a line names its converted image and none names the original, checked when a file is saved and when the folder opens. Click to remove them now.',
+        'Upfly removes each one once a line uses its converted image, as an img tag, a CSS url() or an import does, and none names the original, checked when a file is saved and when the folder opens. A comment naming the converted image is not enough. Click to remove them now.',
         '',
         'public/a.png',
         'public/b.png, kept because a page still uses it',

@@ -36,7 +36,7 @@ import { projectFolders } from './old-config-files.js';
 import { onlyPattern } from './plan-model.js';
 import { readConfigText } from './project-config.js';
 import { refsNodes } from './refs-model.js';
-import { removableOnOpen, removalArgs, removalOutcome } from './removal.js';
+import { removableByItself, removalArgs, removalOutcome } from './removal.js';
 import { type Engine, type RunOutcome, type RunRequest, startRun } from './runner.js';
 import type { WaitingOriginal } from './waiting.js';
 
@@ -207,7 +207,7 @@ describe('the runner on the real CLI', () => {
       expect(before.staying.map((entry) => entry.original)).toEqual(['images/named.png']);
       expect(before.staying[0]?.reason).toMatch(/`index\.html` names it/);
       expect(before.dropped.map((entry) => entry.original)).toEqual(['images/gone.png']);
-      expect(removableOnOpen(plan)).toEqual(['images/arrived.png']);
+      expect(removableByItself(plan)).toEqual(['images/arrived.png']);
 
       const applied = await run({
         command: 'optimize',
@@ -222,6 +222,71 @@ describe('the runner on the real CLI', () => {
       expect(existsSync(path.join(images, 'arrived.png'))).toBe(false);
       expect(existsSync(path.join(images, 'arrived.webp'))).toBe(true);
       expect(existsSync(path.join(folder, '.upfly', 'manifest.json'))).toBe(false);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('removes by itself only the originals whose converted image a reference uses, not one a comment, a sentence or a string names', async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'upfly-vscode-use-'));
+    try {
+      cpSync(FIXTURE, folder, { recursive: true });
+      const names = [
+        'in-comment',
+        'in-notes',
+        'in-string',
+        'by-img',
+        'by-css',
+        'by-import',
+        'both',
+      ];
+      const originals = names.map((name) => `images/${name}.png`);
+      for (const original of originals) {
+        cpSync(path.join(folder, 'images', 'logo.png'), path.join(folder, original));
+      }
+      const kept = await run({
+        command: 'optimize',
+        args: [
+          '--public',
+          '.',
+          ...['--apply', '--allow-dirty', '--no-undo', '--keep-originals'],
+          ...originals.flatMap((original) => ['--image', original]),
+        ],
+        cwd: folder,
+      });
+      expect(kept.kind).toBe('result');
+      const files: Record<string, string> = {
+        'notes.html': '<!-- The new logo is images/in-comment.webp -->\n',
+        'NOTES.md': 'The logo is now saved as in-notes.webp.\n',
+        'js/caption.js': "export const caption = 'in-string.webp';\n",
+        'shown.html':
+          '<img src="images/by-img.webp" alt="">\n<img src="images/both.webp" alt=""><img src="images/both.png" alt="">\n',
+        'css/extra.css': '.logo {\n  background: url(../images/by-css.webp);\n}\n',
+        'js/logo.js': "import logo from '../images/by-import.webp';\n\nexport default logo;\n",
+      };
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+        writeFileSync(path.join(folder, file), text);
+      }
+
+      const planned = await run({
+        command: 'optimize',
+        args: ['--public', '.', ...removalArgs(originals, false)],
+        cwd: folder,
+      });
+      expect(planned.kind).toBe('result');
+      const plan = (planned as Extract<RunOutcome, { kind: 'result' }>).result as OptimizeResult;
+      expect([...removableByItself(plan)].sort()).toEqual([
+        'images/by-css.png',
+        'images/by-img.png',
+        'images/by-import.png',
+      ]);
+      expect(plan.plan.removals.map((removal) => removal.asset).sort()).toEqual(
+        originals.filter((original) => original !== 'images/both.png').sort(),
+      );
+      expect(plan.plan.declined.find((entry) => entry.path === 'images/both.png')?.reason).toMatch(
+        /`shown\.html` names it/,
+      );
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

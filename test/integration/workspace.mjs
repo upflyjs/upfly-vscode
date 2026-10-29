@@ -149,7 +149,18 @@ export async function watchWorkspace(root, fixtures) {
   rmSync(root, { recursive: true, force: true });
   mkdirSync(path.join(root, 'stock'), { recursive: true });
   const make = await imageMaker();
-  for (const name of ['pasted.png', 'outside.png', 'skipped.png', 'named.png', 'late.png']) {
+  for (const name of [
+    'pasted.png',
+    'outside.png',
+    'skipped.png',
+    'named.png',
+    'late.png',
+    'said-in-comment.png',
+    'said-in-notes.png',
+    'said-in-string.png',
+    'used-by-css.png',
+    'used-by-import.png',
+  ]) {
     await make(path.join(root, 'stock', name));
   }
   for (let index = 1; index <= 51; index += 1) {
