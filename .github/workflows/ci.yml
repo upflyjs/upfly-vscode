@@ -56,7 +56,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: upflyjs/upfly
-          ref: v3.3.0
+          ref: v3.4.0
           path: upfly-fixtures
           sparse-checkout: fixtures
       - name: A display for VS Code on Linux
@@ -83,9 +83,8 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npm run test:exit; else npm run test:exit; fi
       # New images pasted, written from outside, checked out and arriving fifty at once in
-      # copies of three fixtures, then each one's build and link check. The CLI the extension
-      # carries cannot remove kept originals yet, so that part is checked only on a build that
-      # can, here as in the watcher's suite above.
+      # copies of three fixtures, each original kept from outside removed once the page uses
+      # its WebP, then each one's build and link check.
       - name: The watcher's exit test on Upfly's fixtures
         shell: bash
         env:

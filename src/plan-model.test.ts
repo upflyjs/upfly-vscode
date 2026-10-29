@@ -62,6 +62,7 @@ function result(extra: Partial<OptimizeResult['plan']> = {}, notes: string[] = [
       ],
       declined: [{ path: 'images/badge.png', line: null, reason: 'converting it would save 34 B' }],
       keptOriginals: [],
+      removals: [],
       ...extra,
     },
     run: null,

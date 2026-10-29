@@ -250,11 +250,8 @@ describe('removableOnOpen', () => {
     expect(removableOnOpen(dry)).toEqual(['public/b.png']);
   });
 
-  it('takes none from a CLI that lists no removals', () => {
-    const dry = result({ kept: ['public/b.png'] });
-    const plan = { ...dry.plan };
-    Reflect.deleteProperty(plan, 'removals');
-    expect(removableOnOpen({ ...dry, plan })).toEqual([]);
+  it('takes none the dry run would not remove, though a line uses its converted image', () => {
+    expect(removableOnOpen(result({ kept: ['public/b.png'] }))).toEqual([]);
   });
 });
 
@@ -314,10 +311,12 @@ describe('the status bar', () => {
     );
   });
 
-  it('says removing them comes with a later Upfly when the CLI it carries cannot', () => {
+  it('says the CLI it carries cannot remove them, when it cannot, and offers no click', () => {
     const text = waitingTooltip([{ ...waiting('a'), folderName: 'site' }], false);
     expect(text).toContain('An image from outside the editor was converted, and its original is');
-    expect(text).toContain('Removing them comes with a later version of Upfly.');
+    expect(text).toContain(
+      'The Upfly command line this copy of the extension carries cannot remove them: delete each one yourself once no line names it.',
+    );
     expect(text).not.toContain('Click');
   });
 

@@ -115,7 +115,7 @@ describe('whatsNew', () => {
     const paste =
       '- An image you paste or drop in the Explorer keeps only its WebP. One that arrives from outside the editor, such as an image an agent or a download wrote, keeps its original beside the WebP, since a line written later may still name it.';
     expect(now).toContain(
-      `${paste} The status bar counts these originals; removing them from the editor comes with a later version of Upfly.`,
+      `${paste} The status bar counts these originals, which the Upfly command line this copy of the extension carries cannot remove.`,
     );
     expect(whatsNew({ ...none, convertsNewImages: true, removesOriginals: true })).toContain(
       `${paste} Upfly removes that original once a line names the WebP and none names the original, and the count of originals kept, in the status bar, removes them all on a click.`,

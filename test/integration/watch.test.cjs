@@ -258,7 +258,8 @@ describe('the originals kept beside their converted image', function () {
     api = await extension.activate();
   });
 
-  it('counts them in the status bar, removable on a click only when the CLI carried can', async () => {
+  it('counts them in the status bar, removable on a click by the CLI this build carries', async () => {
+    assert.equal(api.originals.canRemove(), true);
     await until(() => api.originals.statusBar() !== null, 'the count in the status bar');
     const bar = api.originals.statusBar();
     const folders = new Set(
@@ -268,22 +269,11 @@ describe('the originals kept beside their converted image', function () {
       .waiting()
       .filter((/** @type {any} */ entry) => folders.has(entry.folder)).length;
     assert.equal(bar.text, `$(files) Upfly: ${count} originals kept`);
-    assert.equal(bar.clickable, api.originals.canRemove());
-    if (!api.originals.canRemove()) {
-      assert.match(bar.tooltip, /Removing them comes with a later version of Upfly\./);
-    }
+    assert.equal(bar.clickable, true);
+    assert.match(bar.tooltip, /Click to remove them now\./);
   });
 
-  describe('with a CLI that removes them', () => {
-    before(function () {
-      if (!api.originals.canRemove()) {
-        console.log(
-          '      Skipped: the CLI this build carries cannot remove kept originals, so these run on one that can.',
-        );
-        this.skip();
-      }
-    });
-
+  describe('their removal', () => {
     it('removes the original once a page saved in the editor names its WebP', async () => {
       const vite = folder('vite');
       const image = 'public/photos/outside.png';

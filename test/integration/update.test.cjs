@@ -101,9 +101,7 @@ describe("the old extension's users, on the first start after the update", funct
       '- upfly.storageMode, in the settings of site',
       '- New images in a watched folder are still converted automatically, now with the code that uses them updated, and images a git pull brings in are left alone.',
       "- Watched folders and keeping originals are set for each project, in the watch part of its upfly.config.json. The old extension's settings for them no longer do anything.",
-      api.originals.canRemove()
-        ? 'the count of originals kept, in the status bar, removes them all on a click.'
-        : 'removing them from the editor comes with a later version of Upfly.',
+      'the count of originals kept, in the status bar, removes them all on a click.',
     ]) {
       assert.ok(text.includes(line), line);
     }

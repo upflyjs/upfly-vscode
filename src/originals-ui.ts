@@ -304,7 +304,7 @@ export function registerOriginals(
   async function removeAll(target?: unknown): Promise<RemovalOutcome | undefined> {
     if (!canRemove) {
       void vscode.window.showInformationMessage(
-        'Removing the originals kept beside converted images comes with a later version of Upfly.',
+        'The Upfly command line this copy of the extension carries cannot remove the originals kept beside converted images.',
       );
       return undefined;
     }

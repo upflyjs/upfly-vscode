@@ -94,6 +94,7 @@ function result(): OptimizeResult {
           reason: 'converted, but the original was kept: a page names it as text',
         },
       ],
+      removals: [],
     },
     run: {
       id: 'r1',

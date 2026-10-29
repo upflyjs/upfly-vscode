@@ -202,10 +202,10 @@ export interface Plan {
   /** Converted images whose original stays anyway, and why. */
   readonly keptOriginals: readonly { readonly asset: string; readonly reason: string }[];
   /**
-   * With `--remove-originals`, each original named with `--image` that the run removes; absent
-   * from a CLI that cannot remove originals, and empty on a run that converts.
+   * With `--remove-originals`, each original named with `--image` that the run removes; empty
+   * on a run that converts.
    */
-  readonly removals?: readonly Removal[];
+  readonly removals: readonly Removal[];
 }
 
 /** An original kept beside its converted file, which a run removes. */

@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   findBundledCli,
@@ -76,6 +77,13 @@ describe('removesOriginals', () => {
   it('tells a CLI without one, or without the schema, cannot', () => {
     expect(removesOriginals(cliWith({ rewrite: {} }))).toBe(false);
     expect(removesOriginals(cliWith(null))).toBe(false);
+  });
+
+  it('tells the CLI this extension carries can', () => {
+    const repository = fileURLToPath(new URL('..', import.meta.url));
+    const cli = findBundledCli(repository);
+    expect(cli).not.toBeNull();
+    expect(cli !== null && removesOriginals(cli)).toBe(true);
   });
 });
 

@@ -105,7 +105,7 @@ export function removalOutcome(
     removed: new Set(result.run?.removed ?? []),
     unmatched: new Set(result.only?.unmatched ?? []),
     declined: new Map(result.plan.declined.map((entry) => [entry.path, entry.reason])),
-    planned: new Set((result.plan.removals ?? []).map((removal) => removal.asset)),
+    planned: new Set(result.plan.removals.map((removal) => removal.asset)),
     wrote: result.run !== null,
   };
   const outcome = {
@@ -167,7 +167,7 @@ function fateOf(
  */
 export function removableOnOpen(result: OptimizeResult): string[] {
   const used = new Set(result.report.keptOriginals.assets.map((kept) => kept.asset));
-  return (result.plan.removals ?? []).map((removal) => removal.asset).filter((a) => used.has(a));
+  return result.plan.removals.map((removal) => removal.asset).filter((a) => used.has(a));
 }
 
 /**
@@ -242,7 +242,7 @@ export function waitingTooltip(
       : `${waiting.length} images from outside the editor were converted, and their originals are kept beside the converted images.`;
   const next = canRemove
     ? 'Upfly removes each one once a line names its converted image and none names the original, checked when a file is saved and when the folder opens. Click to remove them now.'
-    : 'Removing them comes with a later version of Upfly. Until then, delete each one yourself once no line names it.';
+    : 'The Upfly command line this copy of the extension carries cannot remove them: delete each one yourself once no line names it.';
   const stopped = [...held].map(
     ([folder, why]) =>
       `Upfly stopped removing them by itself in ${folder}: ${why} Click to try again.`,

@@ -168,12 +168,6 @@ describe("the watcher's exit test: new images in Upfly's fixtures", function () 
         );
         assert.equal(await vscode.workspace.applyEdit(edit), true);
         assert.equal(await document.save(), true);
-        if (!api.originals.canRemove()) {
-          console.log(
-            '      The CLI this build carries cannot remove kept originals: the original stays.',
-          );
-          return;
-        }
         await until(() => !onDisk(image), 'the original removed once the page names the WebP');
         await api.originals.idle();
         assert.equal(onDisk(`${spec.folder}/outside.webp`), true);
