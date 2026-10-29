@@ -3,12 +3,18 @@ name: CI
 on:
   push:
     branches: [main]
+    # A version's tag runs every job again, then makes the draft release below.
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+# Every job reads the repository only; the draft release alone writes, and says so itself.
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -190,3 +196,36 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/work" -w /work node:22-alpine \
             sh -c 'node scripts/engine-check.mjs vsix/*.vsix'
+
+  release:
+    # On a pushed tag such as v1.0.0, once every package is installed and tested on its own
+    # system and every other job passed, the eight packages go to a draft GitHub release, its
+    # notes the CHANGELOG's section for the version, for the maintainer to read before anyone
+    # else sees it. Publishing it, and to the stores, stays a person's step. Started by hand on
+    # a branch, it checks the packages the same way and makes nothing.
+    name: draft release
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [check, integration, installed, installed-alpine]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vsix-*
+          path: vsix
+          merge-multiple: true
+      - name: The draft release, with the eight packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            node scripts/release-draft.mjs vsix --tag "$GITHUB_REF_NAME"
+          else
+            node scripts/release-draft.mjs vsix --dry-run
+          fi
