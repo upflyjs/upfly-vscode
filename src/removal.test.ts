@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OptimizeResult } from './contract.js';
 import {
   clickedText,
+  confirmText,
   convertedNamedIn,
   notWaiting,
   originalNamedIn,
@@ -46,6 +47,7 @@ function result(parts: {
     command: 'optimize',
     exitCode: 0,
     apply: parts.removed !== null && parts.removed !== undefined,
+    planHash: '0'.repeat(64),
     plan: {
       conversions: [],
       rewrites: [],
@@ -100,6 +102,88 @@ describe('removalArgs', () => {
       '--remove-originals',
       '--image',
       'public/a.png',
+    ]);
+  });
+
+  it('removes only the plan the person read, by the hash of the dry run that listed it', () => {
+    expect(removalArgs(['public/a.png'], true, 'f00d')).toEqual([
+      '--apply',
+      '--allow-dirty',
+      '--no-undo',
+      '--expect-plan',
+      'f00d',
+      '--remove-originals',
+      '--image',
+      'public/a.png',
+    ]);
+  });
+});
+
+describe('the question before a click removes originals', () => {
+  const at = (folderName: string, original: string) => ({ folderName, original });
+  const three = [
+    at('site', 'public/uploads/b.png'),
+    at('site', 'public/hero.png'),
+    at('site', 'public/uploads/a.jpg'),
+  ];
+
+  it('asks whether to remove them, with how many on its button', () => {
+    const asked = confirmText(three);
+    expect(asked.message).toBe('Remove 3 originals kept beside their converted images?');
+    expect(asked.button).toBe('Remove 3 originals');
+  });
+
+  it('says no line names them, that an app or a database using them by name would break, and that it cannot be undone', () => {
+    expect(confirmText(three).detail.split('\n')[0]).toBe(
+      'No line in the project names them. An app or a database that uses them by name, such as uploads whose paths a database keeps, would break once they are gone. Removing them cannot be undone.',
+    );
+  });
+
+  it('lists them by folder, with how many in each', () => {
+    expect(confirmText(three).detail.split('\n').slice(1)).toEqual([
+      '',
+      'public, 1 original:',
+      '  hero.png',
+      'public/uploads, 2 originals:',
+      '  a.jpg',
+      '  b.png',
+    ]);
+  });
+
+  it('names a single original in the question and on its button', () => {
+    const asked = confirmText([at('site', 'public/hero.png')]);
+    expect(asked.message).toBe('Remove public/hero.png, kept beside its converted image?');
+    expect(asked.button).toBe('Remove the original');
+    expect(asked.detail.split('\n')[0]).toBe(
+      'No line in the project names it. An app or a database that uses it by name, such as an upload whose path a database keeps, would break once it is gone. Removing it cannot be undone.',
+    );
+  });
+
+  it('lists five of a folder, says how many more, and that the output lists every one', () => {
+    const many = Array.from({ length: 8 }, (_, index) => at('site', `public/uploads/${index}.png`));
+    const asked = confirmText(many);
+    expect(asked.listsAll).toBe(false);
+    expect(asked.detail.split('\n').slice(2)).toEqual([
+      'public/uploads, 8 originals:',
+      '  0.png',
+      '  1.png',
+      '  2.png',
+      '  3.png',
+      '  4.png',
+      '  and 3 more',
+      '',
+      'The Upfly output lists every one.',
+    ]);
+    expect(confirmText(three).listsAll).toBe(true);
+  });
+
+  it('names the workspace folder of each folder in a workspace of several', () => {
+    const detail = confirmText([at('site', 'public/a.png'), at('docs', 'hero.png')]).detail;
+    expect(detail.split('\n').slice(2)).toEqual([
+      'docs, 1 original:',
+      '  hero.png',
+      'site: public, 1 original:',
+      '  a.png',
     ]);
   });
 });
@@ -303,7 +387,7 @@ describe('the status bar', () => {
     expect(text).toBe(
       [
         '2 images from outside the editor were converted, and their originals are kept beside the converted images.',
-        'Upfly removes each one once a line uses its converted image, as an img tag, a CSS url() or an import does, and none names the original, checked when a file is saved and when the folder opens. A comment naming the converted image is not enough. Click to remove them now.',
+        'Upfly removes each one once a line uses its converted image, as an img tag, a CSS url() or an import does, and none names the original, checked when a file is saved and when the folder opens. A comment naming the converted image is not enough. Click to see the ones no line names and choose whether to remove them.',
         '',
         'public/a.png',
         'public/b.png, kept because a page still uses it',

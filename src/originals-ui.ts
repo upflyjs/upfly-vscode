@@ -2,9 +2,10 @@
  * The originals kept beside their converted image because they came from outside the editor,
  * and their removal: after a save whose text names a converted image and when a folder opens,
  * only those whose converted image a reference in the project uses, and when the person clicks
- * the status bar's count or runs the command, all of them. The CLI decides each removal, runs
- * below normal priority in the one queue every run shares, and makes no undo record. With a
- * CLI that cannot remove originals, the status bar only counts them.
+ * the status bar's count or runs the command, every one no line names, listed first and removed
+ * only once the person says yes. The CLI decides each removal, runs below normal priority in
+ * the one queue every run shares, and makes no undo record. With a CLI that cannot remove
+ * originals, the status bar only counts them.
  */
 
 import { statSync } from 'node:fs';
@@ -16,7 +17,9 @@ import type { Host, HostOutcome } from './host.js';
 import { type StepAction, nextStep } from './refusals.js';
 import {
   type RemovalOutcome,
+  type ToRemove,
   clickedText,
+  confirmText,
   convertedNamedIn,
   notWaiting,
   originalNamedIn,
@@ -56,11 +59,23 @@ export interface OriginalsPart {
     readonly tooltip: string;
     readonly clickable: boolean;
   } | null;
+  /** Each question asked before a click's removal, its words and then its list. */
+  confirms(): readonly string[];
+  /** Answers every later such question this way instead of asking the person. */
+  answerConfirms(answer: 'remove' | 'list' | undefined): void;
+}
+
+/** What a click's dry run in one folder found, before the person says yes. */
+interface ClickPlan {
+  readonly folder: vscode.WorkspaceFolder;
+  readonly groups: readonly { group: WaitingOriginal[]; result: OptimizeResult }[];
+  readonly outcome: RemovalOutcome;
 }
 
 /** How long saves settle before their removal runs, so Save All makes one run. */
 const SETTLE_MS = 700;
 const COMMAND = 'upfly.removeOriginals';
+const SHOW_LIST = 'Show the list';
 
 /**
  * Registers the count of kept originals, their removal and its command. Nothing runs until
@@ -93,6 +108,8 @@ export function registerOriginals(
   const held = new Map<string, string>();
   /** Folders a removal runs in, whose deletions its own answer accounts for. */
   const removing = new Set<string>();
+  const confirms: string[] = [];
+  let confirmAnswer: { value: 'remove' | 'list' | undefined } | null = null;
   let busy = 0;
   let started = false;
 
@@ -123,15 +140,15 @@ export function registerOriginals(
   }
 
   /**
-   * Removes the originals named, after taking off the list those no longer worth waiting
-   * for. A save or a folder's opening first plans, then removes only those whose converted
-   * image a reference uses: the removal keeps no undo, and a comment or a sentence naming the
-   * converted image is no use of it.
+   * Removes by itself, after a save or as a folder opens, the originals named whose converted
+   * image a reference uses, after taking off the list those no longer worth waiting for. It
+   * plans first: the removal keeps no undo, and a comment or a sentence naming the converted
+   * image is no use of it.
    */
   async function removeIn(
     folder: vscode.WorkspaceFolder,
     asked: readonly WaitingOriginal[],
-    trigger: Trigger,
+    trigger: 'save' | 'open',
   ): Promise<RemovalOutcome | null> {
     const key = folder.uri.toString();
     busy += 1;
@@ -140,18 +157,15 @@ export function registerOriginals(
       const look = lookIn(folder);
       const live = await dropStale(folder, asked, look);
       if (live.length === 0) return null;
-      let chosen = live;
-      if (trigger !== 'click') {
-        const planned = await runGroups(folder, live, false, trigger);
-        if (planned === null) return null;
-        const removable = new Set(planned.flatMap(({ result }) => removableByItself(result)));
-        await record(
-          folder,
-          sum(planned.map(({ group, result }) => removalOutcome(group, result, look))),
-        );
-        chosen = live.filter((entry) => removable.has(entry.original));
-        if (chosen.length === 0) return null;
-      }
+      const planned = await runGroups(folder, live, false, trigger);
+      if (planned === null) return null;
+      const removable = new Set(planned.flatMap(({ result }) => removableByItself(result)));
+      await record(
+        folder,
+        sum(planned.map(({ group, result }) => removalOutcome(group, result, look))),
+      );
+      const chosen = live.filter((entry) => removable.has(entry.original));
+      if (chosen.length === 0) return null;
       const applied = await runGroups(folder, chosen, true, trigger);
       if (applied === null) return null;
       const outcome = sum(applied.map(({ group, result }) => removalOutcome(group, result, look)));
@@ -203,27 +217,42 @@ export function registerOriginals(
     const byOriginal = new Map(entries.map((entry) => [entry.original, entry]));
     const done: { group: WaitingOriginal[]; result: OptimizeResult }[] = [];
     for (const names of argumentGroups(entries.map((entry) => entry.original))) {
-      runs.push({ folder: folder.name, trigger, apply, originals: names });
-      const outcome = await host.run(folder, 'optimize', removalArgs(names, apply), {
-        label: apply
-          ? `removing ${names.length === 1 ? 'an original' : `${names.length} originals`} kept`
-          : 'checking the originals kept',
-        steadyLabel: true,
-        tooltip: 'Upfly is checking the originals kept beside converted images. Click to cancel.',
-        // Reading the images' headers runs on libuv's thread pool, as encoding does.
-        env: { UV_THREADPOOL_SIZE: '2' },
-        lowPriority: true,
-      });
-      if (outcome.kind !== 'result') {
-        stopped(folder, outcome, trigger);
-        return null;
-      }
-      done.push({
-        group: names.flatMap((name) => byOriginal.get(name) ?? []),
-        result: outcome.result as OptimizeResult,
-      });
+      const result = await runOne(folder, names, apply, trigger);
+      if (result === null) return null;
+      done.push({ group: names.flatMap((name) => byOriginal.get(name) ?? []), result });
     }
     return done;
+  }
+
+  /**
+   * One CLI run on a group of originals: a dry run, or the removal, of exactly the plan a dry
+   * run gave when its hash is passed.
+   *
+   * @returns its result, or null when it gave none, said where it belongs
+   */
+  async function runOne(
+    folder: vscode.WorkspaceFolder,
+    names: readonly string[],
+    apply: boolean,
+    trigger: Trigger,
+    expectPlan?: string,
+  ): Promise<OptimizeResult | null> {
+    runs.push({ folder: folder.name, trigger, apply, originals: [...names] });
+    const outcome = await host.run(folder, 'optimize', removalArgs(names, apply, expectPlan), {
+      label: apply
+        ? `removing ${names.length === 1 ? 'an original' : `${names.length} originals`} kept`
+        : 'checking the originals kept',
+      steadyLabel: true,
+      tooltip: 'Upfly is checking the originals kept beside converted images. Click to cancel.',
+      // Reading the images' headers runs on libuv's thread pool, as encoding does.
+      env: { UV_THREADPOOL_SIZE: '2' },
+      lowPriority: true,
+    });
+    if (outcome.kind !== 'result') {
+      stopped(folder, outcome, trigger);
+      return null;
+    }
+    return outcome.result as OptimizeResult;
   }
 
   /** Says why a run gave no result: to the person who clicked, otherwise in the log. */
@@ -301,13 +330,63 @@ export function registerOriginals(
     ]);
   }
 
-  /** Every original waiting in the folder named, or in each folder: the person decided. */
+  /**
+   * The person's removal, from the status bar's count or the command: in the folder named, or
+   * in each folder, every waiting original the CLI finds no line naming, listed first and
+   * removed only once the person says yes, and then exactly the plan they read.
+   */
   async function removeAll(target?: unknown): Promise<RemovalOutcome | undefined> {
+    const folders = foldersToRemoveIn(target);
+    if (folders === null) return undefined;
+    busy += 1;
+    try {
+      const plans: ClickPlan[] = [];
+      for (const folder of folders) {
+        const entries = waiting.inFolder(folder.uri.toString());
+        if (entries.length === 0) continue;
+        held.delete(folder.uri.toString());
+        const plan = await planClick(folder, entries);
+        if (plan !== null) plans.push(plan);
+      }
+      const planned = sum(plans.map((plan) => plan.outcome));
+      // What the dry runs kept or let go stays told; the removable ones wait for the answer.
+      const told = { ...planned, removable: [] };
+      const removable = plans.flatMap((plan) =>
+        plan.groups.flatMap(({ result }) =>
+          result.plan.removals.map((removal) => ({
+            folderName: plan.folder.name,
+            original: removal.asset,
+          })),
+        ),
+      );
+      if (removable.length === 0) return say(told);
+      if (!(await confirm(removable))) {
+        host.log.info('No original was removed.');
+        vscode.window.setStatusBarMessage('Upfly: no original was removed', 5_000);
+        return told;
+      }
+      const applied: RemovalOutcome[] = [];
+      for (const plan of plans) {
+        const outcome = await applyClick(plan);
+        if (outcome !== null) applied.push(outcome);
+      }
+      return say(sum([told, ...applied]));
+    } finally {
+      busy -= 1;
+      showStatus();
+    }
+  }
+
+  /**
+   * The folders a click removes in: the one named, or every one; null after saying why none,
+   * when the CLI cannot remove originals or the workspace is not trusted.
+   */
+  function foldersToRemoveIn(target: unknown): readonly vscode.WorkspaceFolder[] | null {
     if (!canRemove) {
       void vscode.window.showInformationMessage(
         'The Upfly command line this copy of the extension carries cannot remove the originals kept beside converted images.',
       );
-      return undefined;
+      return null;
     }
     if (!vscode.workspace.isTrusted) {
       host.refuse(
@@ -319,26 +398,92 @@ export function registerOriginals(
         },
         () => void vscode.commands.executeCommand('workbench.trust.manage'),
       );
-      return undefined;
+      return null;
     }
-    const named =
-      target instanceof vscode.Uri ? vscode.workspace.getWorkspaceFolder(target) : undefined;
-    if (target instanceof vscode.Uri && named === undefined) return undefined;
-    const folders = named === undefined ? fileFolders() : [named];
-    const outcomes: RemovalOutcome[] = [];
-    for (const folder of folders) {
-      const entries = waiting.inFolder(folder.uri.toString());
-      if (entries.length === 0) continue;
-      held.delete(folder.uri.toString());
-      const outcome = await removeIn(folder, entries, 'click');
-      if (outcome !== null) outcomes.push(outcome);
-    }
-    showStatus();
-    const total = sum(outcomes);
-    const text = clickedText(total);
+    if (!(target instanceof vscode.Uri)) return fileFolders();
+    const named = vscode.workspace.getWorkspaceFolder(target);
+    return named === undefined ? null : [named];
+  }
+
+  /** Says what a click came to, in the status bar and the log. */
+  function say(outcome: RemovalOutcome): RemovalOutcome {
+    const text = clickedText(outcome);
     host.log.info(text);
     vscode.window.setStatusBarMessage(`Upfly: ${text}`, 8_000);
-    return total;
+    return outcome;
+  }
+
+  /** A click's dry run in one folder: what the CLI would remove, and why the others stay. */
+  async function planClick(
+    folder: vscode.WorkspaceFolder,
+    entries: readonly WaitingOriginal[],
+  ): Promise<ClickPlan | null> {
+    const look = lookIn(folder);
+    const live = await dropStale(folder, entries, look);
+    if (live.length === 0) return null;
+    const groups = await runGroups(folder, live, false, 'click');
+    if (groups === null) return null;
+    const outcome = sum(groups.map(({ group, result }) => removalOutcome(group, result, look)));
+    await record(folder, outcome);
+    return { folder, groups, outcome };
+  }
+
+  /**
+   * Removes in one folder exactly what its dry run listed, each group by its plan's hash, so a
+   * line saved since makes the CLI refuse and remove nothing rather than something not shown.
+   */
+  async function applyClick(plan: ClickPlan): Promise<RemovalOutcome | null> {
+    const { folder } = plan;
+    const key = folder.uri.toString();
+    const look = lookIn(folder);
+    const outcomes: RemovalOutcome[] = [];
+    removing.add(key);
+    try {
+      for (const { group, result } of plan.groups) {
+        if (result.plan.removals.length === 0) continue;
+        const names = group.map((entry) => entry.original);
+        const applied = await runOne(folder, names, true, 'click', result.planHash);
+        if (applied === null) break;
+        const outcome = removalOutcome(group, applied, look);
+        await record(folder, outcome);
+        outcomes.push(outcome);
+      }
+    } finally {
+      removing.delete(key);
+    }
+    if (outcomes.some((outcome) => outcome.removed.length > 0)) host.refresh(folder);
+    return outcomes.length === 0 ? null : sum(outcomes);
+  }
+
+  /**
+   * Asks the person whether to remove the originals listed, every one also written to the log.
+   *
+   * @returns whether they said yes
+   */
+  async function confirm(removable: readonly ToRemove[]): Promise<boolean> {
+    const asked = confirmText(removable);
+    confirms.push(`${asked.message}\n${asked.detail}`);
+    host.log.info(
+      [
+        `${asked.message} Asked before removing:`,
+        ...removable.map((entry) => `  ${entry.folderName}: ${entry.original}`),
+      ].join('\n'),
+    );
+    const buttons = asked.listsAll ? [asked.button] : [asked.button, SHOW_LIST];
+    const choice =
+      confirmAnswer === null
+        ? await vscode.window.showWarningMessage(
+            asked.message,
+            { modal: true, detail: asked.detail },
+            ...buttons,
+          )
+        : confirmAnswer.value === 'remove'
+          ? asked.button
+          : confirmAnswer.value === 'list'
+            ? SHOW_LIST
+            : undefined;
+    if (choice === SHOW_LIST) host.log.show();
+    return choice === asked.button;
   }
 
   /**
@@ -454,6 +599,10 @@ export function registerOriginals(
             clickable: status.command !== undefined,
           }
         : null,
+    confirms: () => confirms,
+    answerConfirms: (value) => {
+      confirmAnswer = { value };
+    },
   };
 
   function waitingCount(): number {

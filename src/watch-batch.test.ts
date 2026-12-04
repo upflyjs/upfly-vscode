@@ -78,6 +78,7 @@ function result(): OptimizeResult {
     command: 'optimize',
     exitCode: 0,
     apply: true,
+    planHash: '0'.repeat(64),
     plan: {
       conversions: [
         conversion('public/a.png', 'public/a.webp', 820, true),

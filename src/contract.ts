@@ -223,6 +223,8 @@ export interface OptimizeResult {
   readonly command: 'optimize';
   readonly exitCode: 0;
   readonly apply: boolean;
+  /** The plan's hash, which `--apply --expect-plan` takes back to write exactly that plan. */
+  readonly planHash: string;
   readonly plan: Plan;
   /** What an applied run wrote, or null when it wrote nothing. */
   readonly run: {

@@ -51,6 +51,7 @@ function result(extra: Partial<OptimizeResult['plan']> = {}, notes: string[] = [
     command: 'optimize',
     exitCode: 0,
     apply: false,
+    planHash: '0'.repeat(64),
     plan: {
       conversions: [conversion('images/logo.png'), conversion('images/hero.jpg')],
       rewrites: [

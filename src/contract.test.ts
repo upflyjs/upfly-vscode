@@ -227,6 +227,67 @@ describe('the runner on the real CLI', () => {
     }
   });
 
+  it("removes on a yes exactly the click's listed plan, and nothing once a line names an original since", async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'upfly-vscode-expect-'));
+    try {
+      cpSync(FIXTURE, folder, { recursive: true });
+      const images = path.join(folder, 'images');
+      for (const name of ['first.png', 'second.png']) {
+        cpSync(path.join(images, 'logo.png'), path.join(images, name));
+      }
+      const keep = ['--apply', '--allow-dirty', '--no-undo', '--keep-originals'];
+      const converted = await run({
+        command: 'optimize',
+        args: [
+          '--public',
+          '.',
+          ...keep,
+          '--image',
+          'images/first.png',
+          '--image',
+          'images/second.png',
+        ],
+        cwd: folder,
+      });
+      expect(converted.kind).toBe('result');
+      const dryRun = async (originals: string[]) => {
+        const planned = await run({
+          command: 'optimize',
+          args: ['--public', '.', ...removalArgs(originals, false)],
+          cwd: folder,
+        });
+        expect(planned.kind).toBe('result');
+        return (planned as Extract<RunOutcome, { kind: 'result' }>).result as OptimizeResult;
+      };
+
+      const listed = await dryRun(['images/first.png']);
+      expect(listed.plan.removals.map((removal) => removal.asset)).toEqual(['images/first.png']);
+      const page = path.join(folder, 'index.html');
+      writeFileSync(page, `${readFileSync(page, 'utf8')}<img src="images/first.png">\n`);
+      const refused = await run({
+        command: 'optimize',
+        args: ['--public', '.', ...removalArgs(['images/first.png'], true, listed.planHash)],
+        cwd: folder,
+      });
+      expect(refused.kind).toBe('stopped');
+      expect((refused as Extract<RunOutcome, { kind: 'stopped' }>).error.reason).toBe(
+        'PLAN_CHANGED',
+      );
+      expect(existsSync(path.join(images, 'first.png'))).toBe(true);
+
+      const second = await dryRun(['images/second.png']);
+      const applied = await run({
+        command: 'optimize',
+        args: ['--public', '.', ...removalArgs(['images/second.png'], true, second.planHash)],
+        cwd: folder,
+      });
+      expect(applied.kind).toBe('result');
+      expect(existsSync(path.join(images, 'second.png'))).toBe(false);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it('removes by itself only the originals whose converted image a reference uses, not one a comment, a sentence or a string names', async () => {
     const folder = mkdtempSync(path.join(tmpdir(), 'upfly-vscode-use-'));
     try {

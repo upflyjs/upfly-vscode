@@ -231,6 +231,13 @@ describe('the originals kept beside their converted image', function () {
     api.watch.waiting().find((/** @type {any} */ entry) => entry.original === image);
   /** @param {vscode.WorkspaceFolder} root @param {string} image */
   const onDisk = (root, image) => existsSync(path.join(root.uri.fsPath, ...image.split('/')));
+  /** The originals waiting in a workspace folder, sorted. @param {vscode.WorkspaceFolder} root */
+  const keptIn = (root) =>
+    api.watch
+      .waiting()
+      .filter((/** @type {any} */ entry) => entry.folder === root.uri.toString())
+      .map((/** @type {any} */ entry) => entry.original)
+      .sort();
   /** Writes an image from outside the editor, and waits until it is converted, its original kept. @param {string} name */
   const arrive = async (name) => {
     const vite = folder('vite');
@@ -291,7 +298,10 @@ describe('the originals kept beside their converted image', function () {
       .filter((/** @type {any} */ entry) => folders.has(entry.folder)).length;
     assert.equal(bar.text, `$(files) Upfly: ${count} originals kept`);
     assert.equal(bar.clickable, true);
-    assert.match(bar.tooltip, /Click to remove them now\./);
+    assert.match(
+      bar.tooltip,
+      /Click to see the ones no line names and choose whether to remove them\./,
+    );
   });
 
   describe('their removal', () => {
@@ -446,15 +456,52 @@ describe('the originals kept beside their converted image', function () {
       );
     });
 
-    it('removes on a click every original kept in a folder, though no line names them yet', async () => {
+    it('lists on a click, by folder, the originals no line names, and removes none without a yes', async () => {
       const site = folder('site');
-      const kept = api.watch
-        .waiting()
-        .filter((/** @type {any} */ entry) => entry.folder === site.uri.toString())
-        .map((/** @type {any} */ entry) => entry.original)
-        .sort();
+      const kept = keptIn(site);
       assert.equal(kept.length, 51, 'the burst of 51 waits');
+      const asked = api.originals.confirms().length;
+      api.originals.answerConfirms(undefined);
       const outcome = await vscode.commands.executeCommand('upfly.removeOriginals', site.uri);
+      assert.deepEqual(outcome.removed, []);
+      const question = api.originals.confirms()[asked];
+      assert.ok(
+        question.startsWith(
+          'Remove 51 originals kept beside their converted images?\nNo line in the project names them. An app or a database that uses them by name',
+        ),
+        question,
+      );
+      assert.match(
+        question,
+        /Removing them cannot be undone\.\n\nimages\/burst, 51 originals:\n {2}burst-01\.png\n/,
+      );
+      assert.match(question, /\n {2}and 46 more\n\nThe Upfly output lists every one\.$/);
+      for (const image of kept) assert.equal(onDisk(site, image), true, image);
+      assert.deepEqual(keptIn(site), kept);
+      assert.deepEqual(
+        api.originals
+          .runs()
+          .slice(-1)
+          .map((/** @type {any} */ run) => [run.trigger, run.apply]),
+        [['click', false]],
+      );
+    });
+
+    it('removes on a yes exactly the originals the click listed, though no line names them yet', async () => {
+      const site = folder('site');
+      const kept = keptIn(site);
+      api.originals.answerConfirms('remove');
+      const outcome = await vscode.commands.executeCommand('upfly.removeOriginals', site.uri);
+      assert.deepEqual(
+        api.originals
+          .runs()
+          .slice(-2)
+          .map((/** @type {any} */ run) => [run.trigger, run.apply]),
+        [
+          ['click', false],
+          ['click', true],
+        ],
+      );
       assert.deepEqual([...outcome.removed].sort(), kept);
       for (const image of kept) {
         assert.equal(onDisk(site, image), false, image);

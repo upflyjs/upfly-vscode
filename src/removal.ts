@@ -17,10 +17,17 @@ import type { Stamp, WaitingOriginal } from './waiting.js';
  *
  * @param originals the originals, relative to the project with `/`
  * @param apply whether to write
+ * @param expectPlan the hash of the dry run the person read, so the CLI removes exactly what
+ *   it listed, or refuses and removes nothing when the plan changed since
  */
-export function removalArgs(originals: readonly string[], apply: boolean): string[] {
+export function removalArgs(
+  originals: readonly string[],
+  apply: boolean,
+  expectPlan?: string,
+): string[] {
   return [
     ...(apply ? ['--apply', '--allow-dirty', '--no-undo'] : []),
+    ...(apply && expectPlan !== undefined ? ['--expect-plan', expectPlan] : []),
     '--remove-originals',
     ...originals.flatMap((original) => ['--image', original]),
   ];
@@ -207,6 +214,70 @@ export function clickedText(outcome: RemovalOutcome): string {
     : sentences.join(' ');
 }
 
+/** An original the CLI would remove, and the workspace folder it is in. */
+export interface ToRemove {
+  /** The workspace folder's name. */
+  readonly folderName: string;
+  /** The original, relative to the workspace folder, with `/`. */
+  readonly original: string;
+}
+
+/** What the question before a click's removal says, and the button that says yes. */
+export interface Confirm {
+  readonly message: string;
+  readonly detail: string;
+  readonly button: string;
+  /** Whether the detail names every original, or only the first of each folder. */
+  readonly listsAll: boolean;
+}
+
+/** How many originals of one folder the question names before it says how many more. */
+const LISTED_IN_FOLDER = 5;
+
+/**
+ * The question asked before a click removes originals: what goes, by folder with how many in
+ * each, and what a removal can break that Upfly cannot see.
+ *
+ * @param removable the originals the CLI's dry run would remove
+ */
+export function confirmText(removable: readonly ToRemove[]): Confirm {
+  const one = removable.length === 1 ? removable[0] : undefined;
+  const several = new Set(removable.map((entry) => entry.folderName)).size > 1;
+  const groups = new Map<string, string[]>();
+  for (const entry of removable) {
+    const folder = path.posix.dirname(entry.original);
+    const where =
+      folder === '.' ? entry.folderName : several ? `${entry.folderName}: ${folder}` : folder;
+    groups.set(where, [...(groups.get(where) ?? []), path.posix.basename(entry.original)]);
+  }
+  const lines: string[] = [];
+  let listsAll = true;
+  for (const where of [...groups.keys()].sort()) {
+    const names = (groups.get(where) ?? []).sort();
+    lines.push(`${where}, ${plural(names.length, 'original')}:`);
+    lines.push(...names.slice(0, LISTED_IN_FOLDER).map((name) => `  ${name}`));
+    if (names.length > LISTED_IN_FOLDER) {
+      lines.push(`  and ${names.length - LISTED_IN_FOLDER} more`);
+      listsAll = false;
+    }
+  }
+  if (!listsAll) lines.push('', 'The Upfly output lists every one.');
+  const warning =
+    one === undefined
+      ? 'No line in the project names them. An app or a database that uses them by name, such as uploads whose paths a database keeps, would break once they are gone. Removing them cannot be undone.'
+      : 'No line in the project names it. An app or a database that uses it by name, such as an upload whose path a database keeps, would break once it is gone. Removing it cannot be undone.';
+  return {
+    message:
+      one === undefined
+        ? `Remove ${plural(removable.length, 'original')} kept beside their converted images?`
+        : `Remove ${one.original}, kept beside its converted image?`,
+    detail: [warning, '', ...lines].join('\n'),
+    button:
+      one === undefined ? `Remove ${plural(removable.length, 'original')}` : 'Remove the original',
+    listsAll,
+  };
+}
+
 /**
  * The status bar's words for the waiting originals.
  *
@@ -244,7 +315,7 @@ export function waitingTooltip(
       ? 'An image from outside the editor was converted, and its original is kept beside the converted image.'
       : `${waiting.length} images from outside the editor were converted, and their originals are kept beside the converted images.`;
   const next = canRemove
-    ? 'Upfly removes each one once a line uses its converted image, as an img tag, a CSS url() or an import does, and none names the original, checked when a file is saved and when the folder opens. A comment naming the converted image is not enough. Click to remove them now.'
+    ? 'Upfly removes each one once a line uses its converted image, as an img tag, a CSS url() or an import does, and none names the original, checked when a file is saved and when the folder opens. A comment naming the converted image is not enough. Click to see the ones no line names and choose whether to remove them.'
     : 'The Upfly command line this copy of the extension carries cannot remove them: delete each one yourself once no line names it.';
   const stopped = [...held].map(
     ([folder, why]) =>
