@@ -128,7 +128,7 @@ export function releaseArgs(tag, version, notes, files) {
  *
  * @param {string} folder
  */
-function packagesIn(folder) {
+export function packagesIn(folder) {
   return readdirSync(folder)
     .filter((name) => name.endsWith('.vsix'))
     .sort()

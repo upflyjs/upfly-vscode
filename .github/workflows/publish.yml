@@ -1,0 +1,82 @@
+name: Publish
+
+# Started by hand once a version's GitHub release is published: it takes the eight packages CI
+# built, tested and attached to that release, checks they are the release the tag names, and
+# publishes each to the Visual Studio Marketplace, then to Open VSX. The Marketplace takes a
+# short-lived token that GitHub issues to this workflow (Trusted Publishing: a policy on the
+# publisher's page names this repository and this file, publish.yml), so it needs no stored
+# secret. Open VSX takes the access token kept in the repository secret OVSX_PAT. A run started
+# again after a failure skips each package a store already has.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v1.0.0
+        required: true
+        type: string
+
+# Every job reads the repository only; the Marketplace job alone may ask GitHub for a token.
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  marketplace:
+    name: Visual Studio Marketplace
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The release's packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'upfly-vscode-*.vsix' --dir vsix
+      - name: One package for each target, of the tag's version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: node scripts/publish-check.mjs vsix --tag "$TAG"
+      # vsce 4.1.1 asks GitHub for a token for each package and exchanges it for a
+      # Marketplace credential, which the publisher's Trusted Publishing policy allows.
+      - name: Publish with Trusted Publishing
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath vsix/*.vsix
+
+  open-vsx:
+    name: Open VSX
+    needs: marketplace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The release's packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'upfly-vscode-*.vsix' --dir vsix
+      - name: One package for each target, of the tag's version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: node scripts/publish-check.mjs vsix --tag "$TAG"
+      - name: Publish with the Open VSX token
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "The repository secret OVSX_PAT is not set: add an Open VSX access token there." >&2
+            exit 1
+          fi
+          npx --yes ovsx@1.4.0 publish --skip-duplicate --packagePath vsix/*.vsix
