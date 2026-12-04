@@ -136,12 +136,17 @@ export function registerFolders(
       return candidates(roots, null, settings);
     }
     const evidence = await audit(folder);
-    await context.workspaceState.update(SEEN_KEY, { ...seen, [key]: images });
     const found = candidates(roots, evidence, settings);
     const inside = found.filter((entry) => entry.kind === 'inside').map((entry) => entry.folder);
     // The watcher never converts what git ignores, so such a folder needs no answer.
     const unwatched = new Set(await ignoredOf(folder, inside));
-    return found.filter((entry) => !unwatched.has(entry.folder));
+    const shown = found.filter((entry) => !unwatched.has(entry.folder));
+    // Only a look that left nothing unanswered is remembered, so an ignored question about a
+    // folder inside a watched one shows again at the next opening.
+    if (shown.every((entry) => entry.answered)) {
+      await context.workspaceState.update(SEEN_KEY, { ...seen, [key]: images });
+    }
+    return shown;
   }
 
   /** Every image of the project with its references, or null when the audit gave none. */

@@ -171,6 +171,44 @@ describe('new images arriving in a watched folder', function () {
       assert.equal(existsSync(path.join(uploads, 'skipped.webp')), false);
     });
 
+    it('asks at every opening about a folder of uploads inside a ticked one, until it is answered', async () => {
+      const apps = folder('apps');
+      const uploads = path.join(apps.uri.fsPath, 'web', 'public', 'uploads');
+      mkdirSync(uploads, { recursive: true });
+      copyFileSync(stock('outside.png'), path.join(uploads, '1764819203-avatar.png'));
+      await until(
+        () => decision('apps', 'web/public/uploads/1764819203-avatar.png') !== undefined,
+        'the upload heard',
+      );
+      await api.watch.idle();
+      const both =
+        'Upfly converts each new image to WebP as it arrives. Choose the folders where it should, in vite and apps.';
+      for (const opening of [1, 2]) {
+        await api.folders.checkAgain();
+        assert.equal(api.folders.questions().at(-1), both, `opening ${opening}`);
+      }
+      const rows = answerWith(['docs/public', 'web/public']);
+      assert.equal(await vscode.commands.executeCommand('upfly.chooseFolders', apps.uri), true);
+      const inside = rows.find((row) => row.label === 'web/public/uploads');
+      assert.equal(inside?.picked, false);
+      assert.match(String(inside?.description), /^inside web\/public, /);
+      assert.deepEqual(parse(configOf('apps')).watch.skip, ['api/public', 'web/public/uploads']);
+      assert.equal(
+        api.watch
+          .waiting()
+          .some(
+            (/** @type {any} */ entry) =>
+              entry.original === 'web/public/uploads/1764819203-avatar.png',
+          ),
+        false,
+      );
+      await api.folders.checkAgain();
+      assert.equal(
+        api.folders.questions().at(-1),
+        'Upfly converts each new image to WebP as it arrives. Should it convert new images in public (in vite)?',
+      );
+    });
+
     it('asks for a folder named public that appears later, at its first new image', async () => {
       const before = api.folders.questions().length;
       const blog = path.join(folder('apps').uri.fsPath, 'blog', 'public');
