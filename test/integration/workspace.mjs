@@ -393,7 +393,7 @@ export const OLD_CONFIG = `{
  */
 export function agentsWorkspace() {
   const json = (/** @type {object} */ value) => `${JSON.stringify(value, null, 2)}\n`;
-  const names = ['configured', 'watched', 'bare', 'old', 'listed'];
+  const names = ['configured', 'watched', 'bare', 'old', 'listed', 'fresh'];
   const root = mkdtempSync(path.join(tmpdir(), 'upfly-vscode-agents-'));
   /** @type {Record<string, Record<string, string>>} */
   const extra = {

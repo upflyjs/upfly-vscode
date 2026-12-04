@@ -7,7 +7,7 @@
  * with a profile of its own, as on a fresh install. The tests run in order.
  */
 const assert = require('node:assert/strict');
-const { existsSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 const vscode = require('vscode');
 const { listTools } = require('./mcp-client.cjs');
@@ -152,5 +152,34 @@ describe('coding agents and the Upfly extension', function () {
       [upfly.command, ...upfly.args],
       process.platform === 'win32' ? ['cmd', '/c', ...npx] : npx,
     );
+  });
+
+  it('writes a starter config where there is none, as upfly init does, and opens it', async () => {
+    const fresh = folder('fresh');
+    const told = await vscode.commands.executeCommand('upfly.createConfig', fresh.uri);
+    assert.equal(
+      told,
+      'Upfly wrote upfly.config.json in fresh, with the settings it could work out. The Upfly output says why each one is there.',
+    );
+    const written = JSON.parse(
+      readFileSync(path.join(fresh.uri.fsPath, 'upfly.config.json'), 'utf8'),
+    );
+    assert.equal(written.$schema, './node_modules/upfly/schema/config.json');
+    assert.equal(
+      vscode.window.activeTextEditor?.document.uri.fsPath,
+      path.join(fresh.uri.fsPath, 'upfly.config.json'),
+    );
+  });
+
+  it('never writes over a config, and says why in the words of the CLI', async () => {
+    const before = api.refusals().length;
+    await vscode.commands.executeCommand('upfly.createConfig', folder('configured').uri);
+    assert.equal(api.refusals().length, before + 1);
+    assert.match(String(api.refusals().at(-1)), /upfly\.config\.json already exists/);
+  });
+
+  it("offers to convert the old extension's config rather than write beside it", async () => {
+    await vscode.commands.executeCommand('upfly.createConfig', folder('old').uri);
+    assert.match(String(api.refusals().at(-1)), /Convert it to Upfly 3's config/);
   });
 });

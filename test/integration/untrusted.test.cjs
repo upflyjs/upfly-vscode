@@ -130,7 +130,7 @@ describe('the Upfly extension in a workspace VS Code does not trust', function (
     await api.folders.checked();
     assert.deepEqual(api.folders.questions(), []);
     assert.equal(api.folders.statusBar(), null);
-    for (const command of ['upfly.chooseFolders']) {
+    for (const command of ['upfly.chooseFolders', 'upfly.createConfig']) {
       const before = api.refusals().length;
       await vscode.commands.executeCommand(command);
       assert.match(

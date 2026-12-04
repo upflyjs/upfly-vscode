@@ -198,6 +198,11 @@
         "command": "upfly.chooseFolders",
         "title": "Choose where new images are converted",
         "category": "Upfly"
+      },
+      {
+        "command": "upfly.createConfig",
+        "title": "Create config",
+        "category": "Upfly"
       }
     ],
     "mcpServerDefinitionProviders": [

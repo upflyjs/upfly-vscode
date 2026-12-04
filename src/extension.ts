@@ -33,6 +33,7 @@ import { progressText } from './progress-text.js';
 import { refsNodes } from './refs-model.js';
 import { type ReviewPart, registerReview } from './review-ui.js';
 import { type RunHandle, type RunOutcome, startRun } from './runner.js';
+import { registerStarterConfig } from './starter-config-ui.js';
 import { NodeTree, type ViewNode, viewNodes } from './tree.js';
 import { codeConfigRefusal, trustArgs } from './trust.js';
 import { WaitingOriginals } from './waiting.js';
@@ -662,6 +663,7 @@ export function activate(context: vscode.ExtensionContext): UpflyExports {
   const planOf = registerOptimize(context, host, review);
   const agents = registerAgents(context, host);
   const oldUsers = registerOldUsers(context, host, agents);
+  registerStarterConfig(context, host, agents);
   const answers = new FolderAnswers(context.workspaceState);
   const watch = registerWatch(context, host, waitingOriginals, answers);
   const originals = registerOriginals(context, host, waitingOriginals);
