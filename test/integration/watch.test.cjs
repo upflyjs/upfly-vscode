@@ -71,6 +71,119 @@ describe('new images arriving in a watched folder', function () {
     assert.equal(api.watch.started(), true);
   });
 
+  describe('the question of where new images are converted', () => {
+    /** The rows of the next picker, answered with the folders given, or closed. @param {string[] | undefined} tick */
+    const answerWith = (tick) => {
+      /** @type {any[]} */
+      const seen = [];
+      api.folders.answerPickers((/** @type {any[]} */ rows) => {
+        seen.push(...rows);
+        return tick;
+      });
+      return seen;
+    };
+    /** @param {string} name */
+    const configOf = (name) =>
+      readFileSync(path.join(folder(name).uri.fsPath, 'upfly.config.json'), 'utf8');
+
+    it('asks once at the opening for every workspace folder with folders nobody answered for', async () => {
+      await api.folders.checked();
+      assert.deepEqual(api.folders.questions(), [
+        'Upfly converts each new image to WebP as it arrives. Choose the folders where it should, in vite, apps and coded.',
+      ]);
+      const bar = api.folders.statusBar();
+      assert.equal(bar.text, '$(question) Upfly: choose folders');
+      assert.match(bar.tooltip, /Not answered yet: public, in vite; /);
+    });
+
+    it('ticks a folder a line names an image of, and an empty one, but not one only uploads are in', async () => {
+      const rows = answerWith(undefined);
+      const answered = await vscode.commands.executeCommand(
+        'upfly.chooseFolders',
+        folder('apps').uri,
+      );
+      assert.equal(answered, false);
+      assert.deepEqual(
+        rows.map((row) => [row.label, row.picked]),
+        [
+          ['api/public', false],
+          ['docs/public', true],
+          ['web/public', true],
+        ],
+      );
+      assert.equal(rows[0].description, '1 image, none named in the code');
+      assert.match(rows[0].detail, /^Unticked: no line names an image here/);
+      assert.equal(configOf('apps').includes('"watch"'), false, 'closing the picker keeps nothing');
+    });
+
+    it('keeps the answer in upfly.config.json, its comment kept, and asks no more there', async () => {
+      answerWith(['web/public', 'docs/public']);
+      const answered = await vscode.commands.executeCommand(
+        'upfly.chooseFolders',
+        folder('apps').uri,
+      );
+      assert.equal(answered, true);
+      const text = configOf('apps');
+      assert.match(text, /\/\/ The web app is served from its public folder\./);
+      const config = parse(text);
+      assert.deepEqual(config.watch, {
+        folders: ['docs/public', 'web/public'],
+        skip: ['api/public'],
+      });
+      await api.folders.checkAgain();
+      assert.equal(
+        api.folders.questions().at(-1),
+        'Upfly converts each new image to WebP as it arrives. Choose the folders where it should, in vite and coded.',
+      );
+    });
+
+    it('keeps the answer for a config written as code in the workspace, and the watcher honours it', async () => {
+      answerWith([]);
+      const answered = await vscode.commands.executeCommand(
+        'upfly.chooseFolders',
+        folder('coded').uri,
+      );
+      assert.equal(answered, true);
+      assert.equal(existsSync(path.join(folder('coded').uri.fsPath, 'upfly.config.json')), false);
+      copyFileSync(stock('late.png'), path.join(folder('coded').uri.fsPath, 'public', 'late.png'));
+      await until(() => decision('coded', 'public/late.png') !== undefined, 'the decision');
+      assert.equal(decision('coded', 'public/late.png'), 'not in a watched folder');
+    });
+
+    it('asks again at the next opening while unanswered, and new images there still convert', async () => {
+      const before = api.folders.questions().length;
+      await api.folders.checkAgain();
+      assert.equal(api.folders.questions().length, before + 1);
+      assert.equal(
+        api.folders.questions().at(-1),
+        'Upfly converts each new image to WebP as it arrives. Should it convert new images in public (in vite)?',
+      );
+    });
+
+    it('converts nothing in a folder left alone', async () => {
+      const uploads = path.join(folder('apps').uri.fsPath, 'api', 'public', 'uploads');
+      copyFileSync(stock('skipped.png'), path.join(uploads, 'skipped.png'));
+      await until(
+        () => decision('apps', 'api/public/uploads/skipped.png') !== undefined,
+        'the decision',
+      );
+      assert.equal(decision('apps', 'api/public/uploads/skipped.png'), 'not in a watched folder');
+      assert.equal(existsSync(path.join(uploads, 'skipped.webp')), false);
+    });
+
+    it('asks for a folder named public that appears later, at its first new image', async () => {
+      const before = api.folders.questions().length;
+      const blog = path.join(folder('apps').uri.fsPath, 'blog', 'public');
+      mkdirSync(blog, { recursive: true });
+      copyFileSync(stock('named.png'), path.join(blog, 'first.png'));
+      await until(() => api.folders.questions().length > before, 'the question');
+      assert.equal(
+        api.folders.questions().at(-1),
+        'Upfly converts each new image to WebP as it arrives. Should it convert new images in blog/public (in apps)?',
+      );
+    });
+  });
+
   it('converts an image pasted where a line names it: the original gone, the line rewritten', async () => {
     const site = folder('site');
     const png = vscode.Uri.joinPath(site.uri, 'images', 'pasted.png');

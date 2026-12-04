@@ -11,6 +11,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import path from 'node:path';
 import * as vscode from 'vscode';
 import type { ErrorLine, OptimizeResult, UndoResult } from './contract.js';
+import { type FolderAnswers, elsewhereText, withAnswer } from './folder-answers.js';
 import { plural } from './format.js';
 import type { Host } from './host.js';
 import {
@@ -81,6 +82,12 @@ export interface WatchPart {
   decisions(): readonly Decision[];
   /** The automatic runs so far. */
   runs(): readonly WatchRun[];
+  /** A workspace folder's watch settings, with an answer kept in the workspace's state. */
+  settingsOf(folder: vscode.WorkspaceFolder): WatchSettings;
+  /** Calls the listener with each image heard arriving, before it is examined. */
+  onImageHeard(listener: (folder: vscode.WorkspaceFolder, image: string) => void): void;
+  /** Drops the Problems entries of the images in these folders, which are left alone now. */
+  forgetUnder(folder: vscode.WorkspaceFolder, folders: readonly string[]): void;
 }
 
 const CONVERT = 'Convert';
@@ -103,11 +110,13 @@ const PROBLEM_SOURCE = 'Upfly';
  * @param context the extension's context
  * @param host the shared runner and log
  * @param waiting the originals kept for coming from outside the editor, waiting to be removed
+ * @param answers the folder question's answers that a project's config cannot hold
  */
 export function registerWatch(
   context: vscode.ExtensionContext,
   host: Host,
   waiting: WaitingOriginals,
+  answers: FolderAnswers,
 ): WatchPart {
   const problems = vscode.languages.createDiagnosticCollection('upfly-new-images');
   const decisions: Decision[] = [];
@@ -123,6 +132,7 @@ export function registerWatch(
   /** Where each folder's stop shows in the Problems panel. */
   const blockShown = new Map<string, vscode.Uri>();
   let started = false;
+  const heardListeners: ((folder: vscode.WorkspaceFolder, image: string) => void)[] = [];
 
   const keyOf = (folder: vscode.WorkspaceFolder): string => {
     const named = fileFolders().filter((entry) => entry.name === folder.name);
@@ -132,10 +142,11 @@ export function registerWatch(
     fileFolders().find((folder) => keyOf(folder) === key);
   const settingsOf = (folder: vscode.WorkspaceFolder): WatchSettings => {
     const root = folder.uri.fsPath;
-    return watchSettings({
+    const read = watchSettings({
       exists: (file) => existsSync(path.join(root, file)),
       read: (file) => readText(path.join(root, file)),
     });
+    return withAnswer(read, answers.get(folder.uri.toString()));
   };
   const decide = (folder: vscode.WorkspaceFolder, image: string, outcome: string): void => {
     decisions.push({ folder: folder.name, path: image, outcome });
@@ -191,6 +202,7 @@ export function registerWatch(
 
   function hear(folder: vscode.WorkspaceFolder, image: string, kind: Kind): void {
     if (isNeverWatched(image) || ignored(folder, image)) return;
+    for (const listener of heardListeners) listener(folder, image);
     queue.hear({ folder: keyOf(folder), path: image, kind });
   }
 
@@ -578,17 +590,40 @@ export function registerWatch(
         `upfly.config.json in ${folder.name} has changes not saved in the editor. Save or revert them first: Upfly writes the file on disk.`,
       );
     }
-    const edit = skipEdit(readText(file), settingsOf(folder), relative);
-    if (edit.kind === 'refused') return say(edit.message);
-    if (edit.kind === 'already') {
-      return tell(
-        `Upfly does not watch ${shown} for new images: watch.skip in upfly.config.json holds ${edit.by}.`,
-      );
+    return skip(folder, relative, shown, file);
+  }
+
+  /** Adds a folder to the project's skipped ones, in its config or, failing that, the state. */
+  async function skip(
+    folder: vscode.WorkspaceFolder,
+    relative: string,
+    shown: string,
+    file: string,
+  ): Promise<string> {
+    const settings = settingsOf(folder);
+    const edit = skipEdit(readText(file), settings, relative);
+    switch (edit.kind) {
+      case 'refused':
+        return say(edit.message);
+      case 'already':
+        return tell(
+          `Upfly does not watch ${shown} for new images: ${
+            settings.config === 'json'
+              ? `watch.skip in upfly.config.json holds ${edit.by}`
+              : `it was chosen before, for ${edit.by}`
+          }.`,
+        );
+      case 'elsewhere':
+        await answers.skip(folder.uri.toString(), relative);
+        forgetUnder(folder, [relative]);
+        return tell(`Upfly no longer watches ${shown} for new images. ${elsewhereText(edit.why)}`);
+      default:
+        writeFileSync(file, edit.text);
+        forgetUnder(folder, [relative]);
+        return tell(
+          `Upfly no longer watches ${shown} for new images: it is in watch.skip in upfly.config.json.`,
+        );
     }
-    writeFileSync(file, edit.text);
-    return tell(
-      `Upfly no longer watches ${shown} for new images: it is in watch.skip in upfly.config.json.`,
-    );
   }
 
   /** Tells the person something, and logs it. */
@@ -649,6 +684,15 @@ export function registerWatch(
     host.log.info('Upfly watches the workspace for new images.');
   }
 
+  /** Drops the Problems entries of the images in folders now left alone. */
+  function forgetUnder(folder: vscode.WorkspaceFolder, folders: readonly string[]): void {
+    for (const relative of folders) {
+      forget(
+        relative === '.' ? folder.uri : vscode.Uri.joinPath(folder.uri, ...relative.split('/')),
+      );
+    }
+  }
+
   /** Drops the Problems entries of a file or folder that is gone. */
   function forget(uri: vscode.Uri): void {
     const gone = [...problems]
@@ -680,6 +724,11 @@ export function registerWatch(
     waiting: () => waiting.all(),
     decisions: () => decisions,
     runs: () => runs,
+    settingsOf,
+    onImageHeard: (listener) => {
+      heardListeners.push(listener);
+    },
+    forgetUnder,
   };
 }
 

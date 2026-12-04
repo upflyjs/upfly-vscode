@@ -45,6 +45,11 @@ export interface OldUsersPart {
   /** Settles once the start's check for the notice is done. */
   noticeChecked(): Promise<void>;
   /**
+   * Settles once the notice is closed or answered, at once when none was shown, so another
+   * question never shows beside it. A notice moved out of sight unanswered keeps it waiting.
+   */
+  noticeClosed(): Promise<void>;
+  /**
    * Checks for the notice again, as the next start does. A test run needs it: VS Code keeps
    * no state between the starts of one.
    */
@@ -74,6 +79,8 @@ export function registerOldUsers(
   const lensesChanged = new vscode.EventEmitter<void>();
   const problems = vscode.languages.createDiagnosticCollection('upfly-old-config');
   let settle: NodeJS.Timeout | undefined;
+  /** Settles once the notice shown at this start is closed or answered. */
+  let closed: Promise<void> = Promise.resolve();
   const cli = findBundledCli(context.extensionPath);
   const removes = cli !== null && removesOriginals(cli);
 
@@ -123,10 +130,12 @@ export function registerOldUsers(
     shown.push(text);
     host.log.info(text);
     const buttons = [SHOW, ...(settings.length > 0 ? [REMOVE] : []), 'OK'];
-    void vscode.window.showInformationMessage(text, ...buttons).then((choice) => {
-      if (choice === SHOW) void showWhatsNew();
-      else if (choice === REMOVE) void removeOldSettings();
-    });
+    closed = Promise.resolve(vscode.window.showInformationMessage(text, ...buttons)).then(
+      (choice) => {
+        if (choice === SHOW) void showWhatsNew();
+        else if (choice === REMOVE) void removeOldSettings();
+      },
+    );
   }
 
   async function showWhatsNew(): Promise<void> {
@@ -337,6 +346,7 @@ export function registerOldUsers(
   return {
     notices: () => shown,
     noticeChecked: () => checked,
+    noticeClosed: () => checked.then(() => closed),
     checkNoticeAgain: () => {
       checked = check();
       return checked;

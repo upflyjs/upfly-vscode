@@ -18,6 +18,8 @@ import {
   versionNotice,
 } from './bundled-cli.js';
 import type { AuditResult, CommandName, ErrorLine, RefsResult } from './contract.js';
+import { FolderAnswers } from './folder-answers.js';
+import { type FoldersPart, registerFolders } from './folders-ui.js';
 import { type PathFix, brokenReplacement, waitingHints } from './hints.js';
 import type { Host, RunOptions } from './host.js';
 import { openLocation } from './locations.js';
@@ -104,6 +106,8 @@ export interface UpflyExports {
   readonly watch: WatchPart;
   /** The originals kept beside their converted images, and their removal. */
   readonly originals: OriginalsPart;
+  /** The question of where new images are converted. */
+  readonly folders: FoldersPart;
 }
 
 /**
@@ -658,8 +662,15 @@ export function activate(context: vscode.ExtensionContext): UpflyExports {
   const planOf = registerOptimize(context, host, review);
   const agents = registerAgents(context, host);
   const oldUsers = registerOldUsers(context, host, agents);
-  const watch = registerWatch(context, host, waitingOriginals);
+  const answers = new FolderAnswers(context.workspaceState);
+  const watch = registerWatch(context, host, waitingOriginals, answers);
   const originals = registerOriginals(context, host, waitingOriginals);
+  const folders = registerFolders(context, host, {
+    watch,
+    waiting: waitingOriginals,
+    answers,
+    noticeClosed: () => oldUsers.noticeClosed(),
+  });
   for (const folder of fileFolders()) {
     if (existsSync(path.join(folder.uri.fsPath, '.upfly', 'manifest.json'))) {
       void review.show(folder, false);
@@ -748,6 +759,7 @@ export function activate(context: vscode.ExtensionContext): UpflyExports {
     oldConfigs: () => oldUsers.oldConfigs(),
     watch,
     originals,
+    folders,
   };
 }
 

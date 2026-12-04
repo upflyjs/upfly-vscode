@@ -176,7 +176,14 @@ export function restoredOriginals(run: RunList | null | undefined): Set<string> 
   return new Set((run?.originals ?? []).filter((original) => original.back).map((o) => o.path));
 }
 
-async function ignoredPaths(git: Git, paths: readonly string[]): Promise<Set<string>> {
+/**
+ * The paths git ignores, of those given.
+ *
+ * @param git git in the project folder
+ * @param paths files or folders relative to the project folder, with `/`
+ * @throws Error when git fails to answer
+ */
+export async function ignoredPaths(git: Git, paths: readonly string[]): Promise<Set<string>> {
   const answer = await git.run(['check-ignore', '-z', '--stdin'], `${paths.join('\0')}\0`);
   // 1 means none is ignored.
   if (answer.code !== 0 && answer.code !== 1) throw new Error('git check-ignore failed');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readConfigText } from './project-config.js';
-import { normalFolder, skipEdit, watchSettings } from './watch-config.js';
+import { normalFolder, skipEdit, watchEdit, watchSettings } from './watch-config.js';
 
 const SCHEMA = './node_modules/upfly/schema/config.json';
 
@@ -176,30 +176,110 @@ describe('skipEdit', () => {
     expect(skipEdit(text, settings, 'public/vendor')).toEqual({ kind: 'already', by: 'public' });
   });
 
-  it('refuses a project whose config is code, which Upfly never changes', () => {
+  it('keeps the choice elsewhere in a project whose config is code, which Upfly never changes', () => {
     const settings = settingsOf({ 'upfly.config.mjs': 'export default {}' });
     expect(skipEdit(null, settings, 'public')).toEqual({
-      kind: 'refused',
-      message:
-        'This project is configured in upfly.config.mjs, a config written as code, which Upfly does not change. To stop watching public, add it to watch.skip there.',
+      kind: 'elsewhere',
+      why: 'upfly.config.mjs is written as code, which Upfly does not change',
     });
   });
 
-  it("refuses the old extension's config, which has to be converted first", () => {
+  it("keeps the choice elsewhere beside the old extension's config, which Upfly 3 cannot read", () => {
     const text = json({ enabled: true, watchTargets: ['public'] });
-    const edit = skipEdit(text, settingsOf({ 'upfly.config.json': text }), 'public');
-    expect(edit.kind).toBe('refused');
+    expect(skipEdit(text, settingsOf({ 'upfly.config.json': text }), 'public')).toEqual({
+      kind: 'elsewhere',
+      why: "upfly.config.json is the old Upfly extension's, which Upfly 3 cannot read",
+    });
   });
 
-  it('never writes a new config over one that could not be read', () => {
+  it('never writes a new config over one that could not be read or parsed', () => {
     const settings = settingsOf({ 'upfly.config.json': null });
-    expect(skipEdit(null, settings, 'public').kind).toBe('refused');
+    expect(skipEdit(null, settings, 'public')).toEqual({
+      kind: 'elsewhere',
+      why: 'upfly.config.json could not be read as JSON',
+    });
+    const broken = '{ "watch": ';
+    expect(skipEdit(broken, settingsOf({ 'upfly.config.json': broken }), 'x').kind).toBe(
+      'elsewhere',
+    );
   });
 
-  it('refuses a config that is not valid JSON, or whose watch.skip is not a list', () => {
-    const broken = '{ "watch": ';
-    expect(skipEdit(broken, settingsOf({ 'upfly.config.json': broken }), 'x').kind).toBe('refused');
+  it('refuses a config whose watch.skip is not a list', () => {
     const odd = json({ $schema: SCHEMA, watch: { skip: 'public' } });
     expect(skipEdit(odd, settingsOf({ 'upfly.config.json': odd }), 'x').kind).toBe('refused');
+  });
+});
+
+describe('watchEdit', () => {
+  const settingsOf = (files: Record<string, string | null>) => watchSettings(folder(files));
+  const answer = { folders: ['web/public'], skip: ['api/public'] };
+
+  it('writes the answer into watch.folders and watch.skip, keeping comments and every other setting', () => {
+    const text = `{
+  // Where the site is served from
+  "$schema": "${SCHEMA}",
+  "publicDirs": ["."],
+  "watch": {
+    "keepOriginals": true, // kept as written
+    "skip": ["web/public/vendor"]
+  }
+}
+`;
+    const edit = watchEdit(text, settingsOf({ 'upfly.config.json': text }), {
+      folders: ['web/public'],
+      skip: ['web/public/vendor', 'api/public'],
+    });
+    if (edit.kind !== 'write') throw new Error(edit.kind);
+    expect(edit.text).toContain('// Where the site is served from');
+    expect(edit.text).toContain('// kept as written');
+    expect(readConfigText(edit.text)).toEqual({
+      $schema: SCHEMA,
+      publicDirs: ['.'],
+      watch: {
+        keepOriginals: true,
+        skip: ['web/public/vendor', 'api/public'],
+        folders: ['web/public'],
+      },
+    });
+  });
+
+  it('writes a new config holding the $schema line and the watch part only, when there is none', () => {
+    const edit = watchEdit(null, settingsOf({}), answer);
+    if (edit.kind !== 'write') throw new Error(edit.kind);
+    expect(readConfigText(edit.text)).toEqual({ $schema: SCHEMA, watch: answer });
+  });
+
+  it('adds no folders list when the answer keeps every folder named public watched', () => {
+    const text = json({ $schema: SCHEMA });
+    const edit = watchEdit(text, settingsOf({ 'upfly.config.json': text }), {
+      folders: null,
+      skip: ['api/public'],
+    });
+    if (edit.kind !== 'write') throw new Error(edit.kind);
+    expect(readConfigText(edit.text)).toEqual({ $schema: SCHEMA, watch: { skip: ['api/public'] } });
+  });
+
+  it('writes nothing when the answer is what the config says already', () => {
+    const text = json({ $schema: SCHEMA, watch: answer });
+    expect(watchEdit(text, settingsOf({ 'upfly.config.json': text }), answer)).toEqual({
+      kind: 'same',
+    });
+  });
+
+  it('keeps the answer elsewhere when the config is code, the old one, or unreadable', () => {
+    const code = settingsOf({ 'upfly.config.ts': 'export default {}' });
+    expect(watchEdit(null, code, answer)).toEqual({
+      kind: 'elsewhere',
+      why: 'upfly.config.ts is written as code, which Upfly does not change',
+    });
+    const broken = '{ "watch": ';
+    expect(watchEdit(broken, settingsOf({ 'upfly.config.json': broken }), answer).kind).toBe(
+      'elsewhere',
+    );
+  });
+
+  it('refuses a watch part whose lists are not lists', () => {
+    const odd = json({ $schema: SCHEMA, watch: { folders: 'public' } });
+    expect(watchEdit(odd, settingsOf({ 'upfly.config.json': odd }), answer).kind).toBe('refused');
   });
 });

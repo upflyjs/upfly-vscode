@@ -193,6 +193,11 @@
         "command": "upfly.removeOriginals",
         "title": "Remove the originals kept beside new images",
         "category": "Upfly"
+      },
+      {
+        "command": "upfly.chooseFolders",
+        "title": "Choose where new images are converted",
+        "category": "Upfly"
       }
     ],
     "mcpServerDefinitionProviders": [

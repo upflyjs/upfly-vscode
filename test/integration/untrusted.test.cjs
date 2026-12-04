@@ -126,6 +126,21 @@ describe('the Upfly extension in a workspace VS Code does not trust', function (
     assert.equal(existsSync(path.join(served, 'arrived.png')), true);
   });
 
+  it('asks nothing about where new images are converted there, and says why when asked', async () => {
+    await api.folders.checked();
+    assert.deepEqual(api.folders.questions(), []);
+    assert.equal(api.folders.statusBar(), null);
+    for (const command of ['upfly.chooseFolders']) {
+      const before = api.refusals().length;
+      await vscode.commands.executeCommand(command);
+      assert.match(
+        String(api.refusals().at(-1)),
+        /^This workspace is not trusted, so Upfly changes no file in it\./,
+      );
+      assert.equal(api.refusals().length, before + 1);
+    }
+  });
+
   it('counts and removes no kept original there, and says why when asked to', async () => {
     assert.equal(api.originals.statusBar(), null);
     const before = api.refusals().length;

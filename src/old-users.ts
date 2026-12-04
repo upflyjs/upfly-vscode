@@ -191,10 +191,10 @@ export function convertedText(folder: string, copy: string, converted: Converted
 function newImages(removesOriginals: boolean): string[] {
   return [
     '- New images in a watched folder are still converted automatically, now with the code that uses them updated, and images a git pull brings in are left alone.',
-    '- Without a watch part in the project\'s upfly.config.json, every folder named public is watched, as the old extension\'s default was. "watch": { "folders": ["static"] } names the folders to watch instead, and an empty list watches none. To leave one folder out, right-click it and choose Stop watching this folder.',
+    '- When a workspace opens, Upfly lists the folders new images arrive in, every folder named public unless the watch part of the project\'s upfly.config.json names others, and asks where to convert them, ticking each folder a line names an image of. Your answer is kept in that watch part, and Upfly: Choose where new images are converted asks again. "watch": { "folders": [] } watches none. To leave one folder out later, right-click it and choose Stop watching this folder.',
     `- An image you paste or drop in the Explorer keeps only its WebP. One that arrives from outside the editor, such as an image an agent or a download wrote, keeps its original beside the WebP, since a line written later may still name it. ${
       removesOriginals
-        ? 'Upfly removes that original once a line uses the WebP, as an img tag, a CSS url() or an import does, and none names the original; the count of originals kept, in the status bar, removes them all on a click.'
+        ? 'Upfly removes that original once a line uses the WebP, as an img tag, a CSS url() or an import does, and none names the original; the count of originals kept, in the status bar, lists on a click those no line names, and removes them once you say yes.'
         : 'The status bar counts these originals, which the Upfly command line this copy of the extension carries cannot remove.'
     }`,
   ];

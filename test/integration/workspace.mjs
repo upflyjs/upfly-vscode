@@ -139,7 +139,10 @@ export function exitWorkspace(root, fixtures, specs) {
  * image not there yet (site), with a branch whose commit adds two images; a copy of vite-react
  * with no config, so every folder named public is watched (vite); each committed in a git
  * repository of its own; and images made for the tests beside them (stock), each of its own
- * bytes, which no repository has.
+ * bytes, which no repository has. Two more folders, without git, are for the question of where
+ * new images are converted: three folders named public, one with an image a page names, one
+ * with an upload nothing names, one empty, and a config with a comment (apps); and a config
+ * written as code beside a public folder (coded).
  *
  * @param {string} root the folder to make it in
  * @param {string} fixtures the `fixtures` folder of a checkout of Upfly's repository
@@ -205,8 +208,38 @@ export async function watchWorkspace(root, fixtures) {
   await make(path.join(site, 'images', 'branch-b.jpg'));
   commitAll(site, 'Two images on a branch');
   git('checkout', '-q', '-');
+  const apps = path.join(root, 'apps');
+  for (const folder of ['web/public', 'web/src', 'api/public/uploads', 'docs/public']) {
+    mkdirSync(path.join(apps, ...folder.split('/')), { recursive: true });
+  }
+  await make(path.join(apps, 'web', 'public', 'logo.png'));
+  await make(path.join(apps, 'api', 'public', 'uploads', '1699999-abc.png'));
+  writeFileSync(
+    path.join(apps, 'web', 'src', 'App.jsx'),
+    'export const App = () => <img src="/logo.png" alt="" />;\n',
+  );
+  writeFileSync(
+    path.join(apps, 'upfly.config.json'),
+    [
+      '{',
+      `  "$schema": "${UPFLY_3}",`,
+      '  // The web app is served from its public folder.',
+      '  "publicDirs": ["web/public"]',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  const coded = path.join(root, 'coded');
+  mkdirSync(path.join(coded, 'public'), { recursive: true });
+  await make(path.join(coded, 'public', 'hero.png'));
+  writeFileSync(path.join(coded, 'upfly.config.mjs'), 'export default {};\n');
   const workspaceFile = path.join(root, 'watch.code-workspace');
-  writeFileSync(workspaceFile, JSON.stringify({ folders: [{ path: 'site' }, { path: 'vite' }] }));
+  writeFileSync(
+    workspaceFile,
+    JSON.stringify({
+      folders: [{ path: 'site' }, { path: 'vite' }, { path: 'apps' }, { path: 'coded' }],
+    }),
+  );
   return { root, workspaceFile };
 }
 

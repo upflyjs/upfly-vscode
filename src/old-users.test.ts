@@ -105,9 +105,9 @@ describe('whatsNew', () => {
     expect(now).not.toContain('does not convert new images');
   });
 
-  it('says which folders are watched without a watch part, how to name others or none, and how to leave one out', () => {
+  it('says Upfly asks where to convert new images, where the answer is kept, how to ask again, and how to leave one out', () => {
     expect(now).toContain(
-      `- Without a watch part in the project's upfly.config.json, every folder named public is watched, as the old extension's default was. "watch": { "folders": ["static"] } names the folders to watch instead, and an empty list watches none. To leave one folder out, right-click it and choose Stop watching this folder.`,
+      `- When a workspace opens, Upfly lists the folders new images arrive in, every folder named public unless the watch part of the project's upfly.config.json names others, and asks where to convert them, ticking each folder a line names an image of. Your answer is kept in that watch part, and Upfly: Choose where new images are converted asks again. "watch": { "folders": [] } watches none. To leave one folder out later, right-click it and choose Stop watching this folder.`,
     );
   });
 
@@ -118,7 +118,7 @@ describe('whatsNew', () => {
       `${paste} The status bar counts these originals, which the Upfly command line this copy of the extension carries cannot remove.`,
     );
     expect(whatsNew({ ...none, convertsNewImages: true, removesOriginals: true })).toContain(
-      `${paste} Upfly removes that original once a line uses the WebP, as an img tag, a CSS url() or an import does, and none names the original; the count of originals kept, in the status bar, removes them all on a click.`,
+      `${paste} Upfly removes that original once a line uses the WebP, as an img tag, a CSS url() or an import does, and none names the original; the count of originals kept, in the status bar, lists on a click those no line names, and removes them once you say yes.`,
     );
   });
 
