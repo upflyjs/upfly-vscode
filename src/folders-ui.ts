@@ -9,7 +9,8 @@
  * asked until trust is granted.
  */
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import type { AuditImage, AuditResult } from './contract.js';
@@ -111,8 +112,9 @@ export function registerFolders(
   async function survey(folder: vscode.WorkspaceFolder, all: boolean): Promise<Candidate[]> {
     const root = folder.uri.fsPath;
     const settings = watch.settingsOf(folder);
-    const ignored = new Set(await ignoredOf(folder, publicFolders(entriesIn(root))));
-    const publics = publicFolders(entriesIn(root)).filter((entry) => !ignored.has(entry));
+    const named = await publicFolders(entriesIn(root));
+    const ignored = new Set(await ignoredOf(folder, named));
+    const publics = named.filter((entry) => !ignored.has(entry));
     const there = (entry: { folder: string }) =>
       existsSync(path.join(root, ...entry.folder.split('/')));
     const key = folder.uri.toString();
@@ -126,7 +128,7 @@ export function registerFolders(
     );
     const roots = watchedRoots(publics, settings, all).filter(there);
     if (roots.length === 0) return [];
-    const images = imageFolders(
+    const images = await imageFolders(
       entriesIn(root),
       roots.map((entry) => entry.folder),
     );
@@ -489,11 +491,11 @@ function list(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/** A folder's entries, by its path relative to the workspace folder. */
-function entriesIn(root: string): (dir: string) => readonly Entry[] {
-  return (dir) => {
+/** A folder's entries, by its path relative to the workspace folder, read without blocking. */
+function entriesIn(root: string): (dir: string) => Promise<readonly Entry[]> {
+  return async (dir) => {
     try {
-      return readdirSync(path.join(root, ...dir.split('/')), { withFileTypes: true });
+      return await readdir(path.join(root, ...dir.split('/')), { withFileTypes: true });
     } catch {
       return [];
     }

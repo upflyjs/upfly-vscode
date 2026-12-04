@@ -63,28 +63,30 @@ export function namesImage(image: AuditImage): boolean {
 
 /**
  * Every folder named `public` in a project, at any depth, but in dependencies, git's folder
- * and Upfly's own, looked for only so deep and through so many folders.
+ * and Upfly's own, looked for only so deep and through so many folders. Each folder is read
+ * in turn and the editor gets control back between reads, so a large project never holds it
+ * up.
  *
  * @param entries a folder's entries, by its path relative to the project, `.` for the top
  * @param limits how deep to look, and through how many folders
  */
-export function publicFolders(
-  entries: (dir: string) => readonly Entry[],
+export async function publicFolders(
+  entries: (dir: string) => Promise<readonly Entry[]>,
   limits: { depth: number; folders: number } = { depth: 10, folders: 20_000 },
-): string[] {
+): Promise<string[]> {
   const found: string[] = [];
   let looked = 0;
-  const walk = (dir: string, depth: number): void => {
+  const walk = async (dir: string, depth: number): Promise<void> => {
     if (depth > limits.depth || looked >= limits.folders) return;
     looked += 1;
-    for (const entry of entries(dir)) {
+    for (const entry of await entries(dir)) {
       if (!entry.isDirectory() || NEVER_LOOKED_IN.has(entry.name)) continue;
       const inner = dir === '.' ? entry.name : `${dir}/${entry.name}`;
       if (entry.name === 'public') found.push(inner);
-      walk(inner, depth + 1);
+      await walk(inner, depth + 1);
     }
   };
-  walk('.', 1);
+  await walk('.', 1);
   // In path order, as every system lists them alike.
   return found.sort();
 }
@@ -92,30 +94,30 @@ export function publicFolders(
 /**
  * Each folder inside the watched ones that holds an image itself, so a later opening can tell
  * whether a folder of images appeared since the last look, looked for only so deep and
- * through so many folders.
+ * through so many folders, giving the editor control back between reads.
  *
  * @param entries a folder's entries, by its path relative to the project
  * @param roots the watched folders
  * @param limits how deep to look below each, and through how many folders in all
  */
-export function imageFolders(
-  entries: (dir: string) => readonly Entry[],
+export async function imageFolders(
+  entries: (dir: string) => Promise<readonly Entry[]>,
   roots: readonly string[],
   limits: { depth: number; folders: number } = { depth: 10, folders: 5_000 },
-): string[] {
+): Promise<string[]> {
   const found = new Set<string>();
   let looked = 0;
-  const walk = (dir: string, depth: number): void => {
+  const walk = async (dir: string, depth: number): Promise<void> => {
     if (depth > limits.depth || looked >= limits.folders) return;
     looked += 1;
-    for (const entry of entries(dir)) {
+    for (const entry of await entries(dir)) {
       const inner = dir === '.' ? entry.name : `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (!NEVER_LOOKED_IN.has(entry.name)) walk(inner, depth + 1);
+        if (!NEVER_LOOKED_IN.has(entry.name)) await walk(inner, depth + 1);
       } else if (IMAGE_NAME.test(entry.name)) found.add(dir);
     }
   };
-  for (const root of roots) walk(root, 1);
+  for (const root of roots) await walk(root, 1);
   return [...found].sort();
 }
 

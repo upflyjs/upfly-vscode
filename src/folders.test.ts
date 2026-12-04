@@ -56,18 +56,29 @@ describe('publicFolders', () => {
     'node_modules/pkg': ['public/'],
     '.git': ['public/'],
   };
-  const entries = (dir: string) =>
+  const entries = async (dir: string) =>
     (tree[dir] ?? []).map((name) => ({
       name: name.replace(/\/$/, ''),
       isDirectory: () => name.endsWith('/'),
     }));
 
-  it('finds every folder named public at any depth, but in dependencies and git', () => {
-    expect(publicFolders(entries)).toEqual(['public', 'web/public']);
+  it('finds every folder named public at any depth, but in dependencies and git', async () => {
+    expect(await publicFolders(entries)).toEqual(['public', 'web/public']);
   });
 
-  it('looks no deeper than it is told', () => {
-    expect(publicFolders(entries, { depth: 1, folders: 100 })).toEqual(['public']);
+  it('looks no deeper than it is told', async () => {
+    expect(await publicFolders(entries, { depth: 1, folders: 100 })).toEqual(['public']);
+  });
+
+  it('gives the editor back between folders, so a large project never holds it up', async () => {
+    const read: string[] = [];
+    const walk = publicFolders(async (dir) => {
+      read.push(dir);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return entries(dir);
+    });
+    expect(read).toEqual(['.']);
+    expect(await walk).toEqual(['public', 'web/public']);
   });
 });
 
@@ -78,14 +89,14 @@ describe('imageFolders', () => {
     'public/uploads/2026': ['a.JPG'],
     'public/empty': [],
   };
-  const entries = (dir: string) =>
+  const entries = async (dir: string) =>
     (tree[dir] ?? []).map((name) => ({
       name: name.replace(/\/$/, ''),
       isDirectory: () => name.endsWith('/'),
     }));
 
-  it('lists each folder inside the watched ones that holds an image itself', () => {
-    expect(imageFolders(entries, ['public'])).toEqual(['public', 'public/uploads/2026']);
+  it('lists each folder inside the watched ones that holds an image itself', async () => {
+    expect(await imageFolders(entries, ['public'])).toEqual(['public', 'public/uploads/2026']);
   });
 });
 
