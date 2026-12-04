@@ -278,6 +278,20 @@ export function confirmText(removable: readonly ToRemove[]): Confirm {
   };
 }
 
+/** The button of the question that shows every original in the Upfly output, removing none. */
+export const SHOW_LIST = 'Show the list';
+
+/**
+ * The question's buttons, in order. VS Code makes the first one the default that Enter
+ * presses, and lets no extension choose another, so the first removes nothing; Cancel, which
+ * VS Code adds, stays what Escape presses.
+ *
+ * @param asked the question
+ */
+export function confirmButtons(asked: Confirm): string[] {
+  return [SHOW_LIST, asked.button];
+}
+
 /**
  * The status bar's words for the waiting originals.
  *

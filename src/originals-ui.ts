@@ -17,8 +17,10 @@ import type { Host, HostOutcome } from './host.js';
 import { type StepAction, nextStep } from './refusals.js';
 import {
   type RemovalOutcome,
+  SHOW_LIST,
   type ToRemove,
   clickedText,
+  confirmButtons,
   confirmText,
   convertedNamedIn,
   notWaiting,
@@ -75,7 +77,6 @@ interface ClickPlan {
 /** How long saves settle before their removal runs, so Save All makes one run. */
 const SETTLE_MS = 700;
 const COMMAND = 'upfly.removeOriginals';
-const SHOW_LIST = 'Show the list';
 
 /**
  * Registers the count of kept originals, their removal and its command. Nothing runs until
@@ -469,7 +470,7 @@ export function registerOriginals(
         ...removable.map((entry) => `  ${entry.folderName}: ${entry.original}`),
       ].join('\n'),
     );
-    const buttons = asked.listsAll ? [asked.button] : [asked.button, SHOW_LIST];
+    const buttons = confirmButtons(asked);
     const choice =
       confirmAnswer === null
         ? await vscode.window.showWarningMessage(

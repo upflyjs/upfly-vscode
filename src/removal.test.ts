@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OptimizeResult } from './contract.js';
 import {
   clickedText,
+  confirmButtons,
   confirmText,
   convertedNamedIn,
   notWaiting,
@@ -175,6 +176,10 @@ describe('the question before a click removes originals', () => {
       'The Upfly output lists every one.',
     ]);
     expect(confirmText(three).listsAll).toBe(true);
+  });
+
+  it('puts first, as the default Enter presses, the button that removes nothing', () => {
+    expect(confirmButtons(confirmText(three))).toEqual(['Show the list', 'Remove 3 originals']);
   });
 
   it('names the workspace folder of each folder in a workspace of several', () => {
