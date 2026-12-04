@@ -16,6 +16,10 @@
     "url": "https://github.com/upflyjs/upfly-vscode/issues"
   },
   "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#F6F5F1",
+    "theme": "light"
+  },
   "categories": ["Other"],
   "keywords": ["image", "images", "optimize", "webp", "avif", "references", "unused images"],
   "type": "module",
