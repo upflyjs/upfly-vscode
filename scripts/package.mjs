@@ -137,8 +137,10 @@ export function contentProblems(names, img) {
   for (const required of [
     'extension/package.json',
     'extension/dist/extension.cjs',
-    // vsce stores the licence under this name.
+    // vsce stores the licence, the README and the CHANGELOG under these names.
     'extension/LICENSE.txt',
+    'extension/readme.md',
+    'extension/changelog.md',
     'extension/engine/node_modules/upfly/bin/upfly.cjs',
     'extension/engine/node_modules/upfly/dist/bin.js',
     'extension/engine/node_modules/upfly/schema/audit.json',
@@ -209,6 +211,7 @@ export function packageFor(target, out) {
     mkdirSync(path.join(stage, 'dist'), { recursive: true });
     writeFileSync(path.join(stage, 'package.json'), `${JSON.stringify(shipped, null, 2)}\n`);
     copyFileSync(path.join(PACKAGE, 'README.md'), path.join(stage, 'README.md'));
+    copyFileSync(path.join(PACKAGE, 'CHANGELOG.md'), path.join(stage, 'CHANGELOG.md'));
     copyFileSync(path.join(PACKAGE, 'LICENSE'), path.join(stage, 'LICENSE'));
     copyFileSync(
       path.join(PACKAGE, 'dist', 'extension.cjs'),

@@ -8,6 +8,8 @@ const COMPLETE = [
   'extension/package.json',
   'extension/dist/extension.cjs',
   'extension/LICENSE.txt',
+  'extension/readme.md',
+  'extension/changelog.md',
   `${ENGINE}/upfly/bin/upfly.cjs`,
   `${ENGINE}/upfly/dist/bin.js`,
   `${ENGINE}/upfly/schema/audit.json`,
@@ -22,6 +24,14 @@ const COMPLETE = [
 describe('contentProblems', () => {
   it("passes a package holding the bundle, the CLI, the MCP server and the target's sharp", () => {
     expect(contentProblems(COMPLETE, 'win32-x64')).toEqual([]);
+  });
+
+  it('says a package lacks the README or the CHANGELOG, which the stores show as its pages', () => {
+    const names = COMPLETE.filter((name) => !name.endsWith('.md'));
+    expect(contentProblems(names, 'win32-x64')).toEqual([
+      'it lacks extension/readme.md',
+      'it lacks extension/changelog.md',
+    ]);
   });
 
   it('says a package lacks the MCP server', () => {

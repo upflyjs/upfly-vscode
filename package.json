@@ -1,7 +1,7 @@
 {
   "name": "upfly-vscode",
   "displayName": "Upfly",
-  "description": "Every image in your workspace, the code that uses it, and what could be smaller.",
+  "description": "New images converted to WebP as they arrive, with the code that uses them updated. See every image in your workspace, where it is used, and what could be smaller.",
   "version": "1.0.0-dev",
   "publisher": "ramin",
   "private": true,
@@ -21,7 +21,19 @@
     "theme": "light"
   },
   "categories": ["Other"],
-  "keywords": ["image", "images", "optimize", "webp", "avif", "references", "unused images"],
+  "keywords": [
+    "image",
+    "images",
+    "optimize",
+    "compress",
+    "convert",
+    "webp",
+    "avif",
+    "references",
+    "unused images",
+    "broken images",
+    "mcp"
+  ],
   "type": "module",
   "engines": {
     "vscode": "^1.101.0"
