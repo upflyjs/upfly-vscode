@@ -551,6 +551,9 @@ describe('the originals kept beside their converted image', function () {
       assert.equal(hint.severity, vscode.DiagnosticSeverity.Information);
       assert.equal(document.getText(hint.range), '/photos/named.png');
 
+      // The editor drops a document nobody shows after three minutes, and this page was first
+      // opened tests ago, so it is opened again for a slow computer.
+      await vscode.workspace.openTextDocument(document.uri);
       /** @type {vscode.CodeAction[]} */
       const actions = await vscode.commands.executeCommand(
         'vscode.executeCodeActionProvider',
