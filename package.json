@@ -2,7 +2,7 @@
   "name": "upfly-vscode",
   "displayName": "Upfly",
   "description": "New images converted to WebP as they arrive, with the code that uses them updated. See every image in your workspace, where it is used, and what could be smaller.",
-  "version": "1.0.0-dev",
+  "version": "1.0.0",
   "publisher": "ramin",
   "private": true,
   "license": "MIT",
