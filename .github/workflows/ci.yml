@@ -40,13 +40,14 @@ jobs:
     # the oldest that runs the engine, and the current release. Each run prints the extension
     # host's VS Code, Node.js and Electron versions, which is how the Node.js each editor
     # carries is measured. Then the same in a workspace VS Code does not trust. Linux has no
-    # display, so VS Code runs under xvfb there.
+    # display, so VS Code runs under xvfb there, and both supported Ubuntu releases are named:
+    # what the system brings into the editor's process differs between them.
     name: integration / ${{ matrix.os }} / VS Code ${{ matrix.vscode }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, ubuntu-26.04, windows-latest, macos-latest]
         vscode: ['1.101.0', stable]
     steps:
       - uses: actions/checkout@v4
@@ -137,7 +138,7 @@ jobs:
   installed:
     # Each package installed into VS Code on its own system, and the integration tests run
     # against it: an audit and a search through the CLI and the sharp it carries.
-    name: installed / ${{ matrix.target }}
+    name: installed / ${{ matrix.target }} / ${{ matrix.os }}
     needs: package
     runs-on: ${{ matrix.os }}
     strategy:
@@ -148,8 +149,9 @@ jobs:
           - { target: win32-arm64, os: windows-11-arm }
           - { target: darwin-x64, os: macos-15-intel }
           - { target: darwin-arm64, os: macos-latest }
-          - { target: linux-x64, os: ubuntu-latest }
-          - { target: linux-arm64, os: ubuntu-24.04-arm }
+          - { target: linux-x64, os: ubuntu-24.04 }
+          - { target: linux-x64, os: ubuntu-26.04 }
+          - { target: linux-arm64, os: ubuntu-26.04-arm }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

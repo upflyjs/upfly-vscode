@@ -51,6 +51,25 @@ describe('contentProblems', () => {
     ).toEqual(['it holds a second upfly inside upfly-mcp, which the MCP server would run']);
   });
 
+  it("asks a Linux desktop package for sharp's WebAssembly build, which it runs in an editor", () => {
+    const linux = COMPLETE.map((name) => name.replace('sharp-win32-x64', 'sharp-linux-x64'));
+    expect(contentProblems(linux, 'linux-x64')).toEqual([
+      `it lacks ${ENGINE}/@img/sharp-wasm32/package.json`,
+    ]);
+    expect(
+      contentProblems([...linux, `${ENGINE}/@img/sharp-wasm32/package.json`], 'linux-x64'),
+    ).toEqual([]);
+  });
+
+  it("says a package that never runs sharp's WebAssembly build holds it", () => {
+    for (const img of ['win32-x64', 'linuxmusl-x64']) {
+      const names = COMPLETE.map((name) => name.replace('sharp-win32-x64', `sharp-${img}`));
+      expect(contentProblems([...names, `${ENGINE}/@img/sharp-wasm32/package.json`], img)).toEqual([
+        "it holds another platform's sharp-wasm32",
+      ]);
+    }
+  });
+
   it("says a package holds another platform's sharp", () => {
     expect(
       contentProblems([...COMPLETE, `${ENGINE}/@img/sharp-linux-x64/package.json`], 'win32-x64'),

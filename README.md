@@ -139,6 +139,9 @@ own, and now the code that uses them is updated too. A few things have changed:
 VS Code 1.101 or later, and nothing else to install. In an editor built on an older Node.js, Upfly uses Node.js 22 or
 later from your PATH.
 
+On a Linux desktop, a whole-project run takes a few times longer than on Windows or macOS. The faster build of the
+image library Upfly uses can crash inside VS Code there, so Upfly runs its WebAssembly build. You get the same images.
+
 ## Help
 
 Found a bug, or want something Upfly doesn't do yet? [Open an issue](https://github.com/upflyjs/upfly-vscode/issues).

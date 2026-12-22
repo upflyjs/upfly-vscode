@@ -3,13 +3,15 @@
 /**
  * Bundles the extension's source into one CommonJS file, `dist/extension.cjs`, which VS Code
  * loads. `vscode` is the editor's own module and stays outside. The CLI is not bundled: the
- * extension starts it as a separate process from the copy it carries.
+ * extension starts it as a separate process from the copy it carries. On Linux it also makes the
+ * repository's own copy safe to run inside an editor, as `package.mjs` does the packaged one.
  *
  * Usage: `node scripts/build.mjs`.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { guardNative } from './linux-sharp.mjs';
 
 const PACKAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -27,3 +29,4 @@ await build({
   external: ['vscode'],
   logLevel: 'warning',
 });
+guardNative(path.join(PACKAGE, 'node_modules'));

@@ -3,10 +3,11 @@
 /**
  * Builds the extension's package for one platform: the bundled extension, and in `engine/`
  * the published `upfly` and `upfly-mcp`, at the exact version this repository depends on,
- * installed from npm for the target platform, so the package carries that platform's sharp and
- * no other. The package is assembled in a folder of its own, which `vsce package
- * --no-dependencies` takes whole, so the development dependencies and this computer's own sharp
- * never reach it.
+ * installed for the target platform at the versions the lock file holds, so the package carries
+ * that platform's sharp and no other, the one the tests here run. A package for a Linux desktop
+ * also carries sharp's WebAssembly build, for the reason `linux-sharp.mjs` gives. The package is
+ * assembled in a folder of its own, which `vsce package --no-dependencies` takes whole, so the
+ * development dependencies and this computer's own sharp never reach it.
  *
  * Usage: `node scripts/package.mjs <target> [--out <folder>]`, a target being one of
  * TARGETS. It prints the package's path, its size, and how much it holds once unpacked.
@@ -29,6 +30,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
+import { GUARD, guardNative } from './linux-sharp.mjs';
 
 const PACKAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WINDOWS = process.platform === 'win32';
@@ -125,8 +127,19 @@ export function zipFile(zip, name) {
 }
 
 /**
+ * The sharp packages a target carries: its native build with the libraries that one needs, and
+ * for a Linux desktop the WebAssembly build an editor runs there.
+ *
+ * @param {string} img the target's sharp binary name
+ */
+function buildsFor(img) {
+  const native = [`sharp-${img}`, `sharp-libvips-${img}`];
+  return img.startsWith('linux-') ? [...native, 'sharp-wasm32'] : native;
+}
+
+/**
  * What a target's package must hold, and must not: the bundle, the carried CLI and engine, the
- * MCP server running that same CLI, sharp, and exactly the target's own sharp binaries.
+ * MCP server running that same CLI, sharp, and exactly the target's own builds of sharp.
  *
  * @param {readonly string[]} names the archive's paths
  * @param {string} img the target's sharp binary name
@@ -134,6 +147,7 @@ export function zipFile(zip, name) {
  */
 export function contentProblems(names, img) {
   const problems = [];
+  const builds = buildsFor(img);
   for (const required of [
     'extension/package.json',
     'extension/dist/extension.cjs',
@@ -149,7 +163,10 @@ export function contentProblems(names, img) {
     'extension/engine/node_modules/upfly-mcp/dist/bin.js',
     'extension/engine/node_modules/@modelcontextprotocol/server/package.json',
     'extension/engine/node_modules/sharp/package.json',
-    `extension/engine/node_modules/@img/sharp-${img}/package.json`,
+    // Windows' native build holds its own libraries, so no package of them is asked for.
+    ...builds
+      .filter((name) => !name.startsWith('sharp-libvips-'))
+      .map((name) => `extension/engine/node_modules/@img/${name}/package.json`),
   ]) {
     if (!names.includes(required)) problems.push(`it lacks ${required}`);
   }
@@ -167,9 +184,7 @@ export function contentProblems(names, img) {
       .filter((name) => name !== undefined),
   );
   for (const binary of binaries) {
-    if (binary !== `sharp-${img}` && binary !== `sharp-libvips-${img}`) {
-      problems.push(`it holds another platform's ${binary}`);
-    }
+    if (!builds.includes(binary)) problems.push(`it holds another platform's ${binary}`);
   }
   return problems;
 }
@@ -221,39 +236,34 @@ export function packageFor(target, out) {
 
     const engine = path.join(stage, 'engine');
     mkdirSync(engine);
-    writeFileSync(
-      path.join(engine, 'package.json'),
-      '{ "name": "upfly-vscode-engine", "private": true }\n',
-    );
+    // The lock file's versions, so two builds of one version hold the same, and a package never
+    // carries a newer sharp than the tests here ran.
+    const locked = ['package.json', 'package-lock.json'];
+    for (const name of locked) copyFileSync(path.join(PACKAGE, name), path.join(engine, name));
     run(
       'npm',
       [
-        'install',
-        '--no-save',
-        '--no-package-lock',
+        'ci',
         '--omit=dev',
         '--no-audit',
         '--no-fund',
         `--os=${platform.os}`,
         `--cpu=${platform.cpu}`,
         ...(platform.libc === undefined ? [] : [`--libc=${platform.libc}`]),
-        `upfly@${upfly}`,
-        `upfly-mcp@${upfly}`,
       ],
       engine,
     );
-    // npm can install the other libc's binaries for Linux too, which this target never loads.
+    // npm installs builds this target never loads too: the WebAssembly one everywhere, and for
+    // Linux the other libc's.
     const img = path.join(engine, 'node_modules', '@img');
+    const builds = buildsFor(platform.img);
     for (const entry of existsSync(img) ? readdirSync(img) : []) {
-      if (
-        entry.startsWith('sharp-') &&
-        entry !== `sharp-${platform.img}` &&
-        entry !== `sharp-libvips-${platform.img}`
-      ) {
+      if (entry.startsWith('sharp-') && !builds.includes(entry)) {
         rmSync(path.join(img, entry), { recursive: true, force: true });
       }
     }
-    rmSync(path.join(engine, 'package.json'));
+    const guarded = guardNative(path.join(engine, 'node_modules'));
+    for (const name of locked) rmSync(path.join(engine, name));
 
     mkdirSync(out, { recursive: true });
     const file = path.join(out, `upfly-vscode-${manifest.version}-${target}.vsix`);
@@ -278,6 +288,12 @@ export function packageFor(target, out) {
         zipFile(zip, `extension/engine/node_modules/${name}/package.json`).toString('utf8'),
       ).version;
       if (carried !== upfly) problems.push(`it carries ${name} ${carried}, not ${upfly}`);
+    }
+    for (const name of guarded) {
+      const entry = `extension/engine/node_modules/@img/${name}/index.cjs`;
+      if (!zipFile(zip, entry).toString('utf8').startsWith(GUARD)) {
+        problems.push(`its ${name} would load inside an editor`);
+      }
     }
     if (problems.length > 0)
       throw new Error(`The ${target} package is wrong: ${problems.join('; ')}.`);

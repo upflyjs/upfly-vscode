@@ -5,6 +5,7 @@
  * repository and on a built package installed into the test's VS Code, which UPFLY_PACKAGE says.
  */
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 const vscode = require('vscode');
@@ -36,6 +37,10 @@ describe('the Upfly extension', function () {
   /** @type {vscode.Extension<any>} */
   let extension;
 
+  /** The folder holding the CLI and the MCP server the extension carries. */
+  const modules = () =>
+    path.join(extension.extensionPath, ...(PACKAGED ? ['engine'] : []), 'node_modules');
+
   before(async () => {
     const found = vscode.extensions.getExtension('ramin.upfly-vscode');
     assert.ok(found, 'the extension is there');
@@ -59,12 +64,9 @@ describe('the Upfly extension', function () {
 
   it("carries an MCP server that starts on the CLI's Node.js and lists Upfly's tools", async () => {
     const engine = await api.engine();
-    const modules = PACKAGED
-      ? path.join(extension.extensionPath, 'engine', 'node_modules')
-      : path.join(extension.extensionPath, 'node_modules');
     const { tools } = await listTools(
       engine.node.execPath,
-      [path.join(modules, 'upfly-mcp', 'dist', 'bin.js'), folder(1).uri.fsPath],
+      [path.join(modules(), 'upfly-mcp', 'dist', 'bin.js'), folder(1).uri.fsPath],
       { env: { ...process.env, ...engine.node.env } },
     );
     assert.deepEqual(tools, ['audit', 'check', 'refs', 'optimize', 'dedupe', 'move', 'undo']);
@@ -78,6 +80,23 @@ describe('the Upfly extension', function () {
     );
     assert.equal(engine.node?.kind, 'editor');
     assert.equal(engine.node?.version, process.versions.node);
+  });
+
+  it('measures images without a word on the error stream', async () => {
+    // A library that clashes with the editor's own can still answer, with its errors only here.
+    const engine = await api.engine();
+    const bin = path.join(modules(), 'upfly', 'bin', 'upfly.cjs');
+    const run = spawnSync(engine.node.execPath, [bin, 'audit', '--json'], {
+      cwd: folder(1).uri.fsPath,
+      env: { ...process.env, ...engine.node.env },
+      encoding: 'utf8',
+    });
+    assert.equal(run.signal, null);
+    assert.equal(run.stderr, '');
+    const last = JSON.parse(run.stdout.trimEnd().split('\n').at(-1) ?? '');
+    assert.equal(last.type, 'result');
+    assert.equal(last.report.summary.probed, true);
+    assert.equal(last.report.summary.unmeasuredAssets, 0);
   });
 
   it('audits each workspace folder in a run of its own', async () => {

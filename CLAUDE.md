@@ -48,5 +48,10 @@ extension needs from the CLI goes to Upfly's own repository, `upflyjs/upfly`.
   `.vscode-test.mjs` and `scripts/untrusted-check.mjs` drop them; a new launcher must too.
 - `@vscode/test-electron` always starts VS Code with `--disable-workspace-trust`, which is why the untrusted run has
   a launcher of its own.
+- **On a Linux desktop the editor's process already holds the system's `glib`, which clashes with the copy in
+  `sharp`'s native build** and crashes the CLI or fills its error stream, depending on the system.
+  `scripts/linux-sharp.mjs` keeps that build out of an Electron process, where `sharp` then runs its WebAssembly build,
+  in the packages and, through `scripts/build.mjs`, in this repository's own `node_modules`. A CLI run that answers can
+  still be failing on stderr, so a test that starts it checks that stream too.
 - `vsce package --no-dependencies` leaves out a `node_modules` folder at the package's root, so the package carries
   the CLI in `engine/node_modules`, assembled by `scripts/package.mjs`.
